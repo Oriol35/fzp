@@ -1,7 +1,9 @@
 # FuzzyPaste (fzp)
 
-A small clipboard manager for your terminal, for the long text you paste again and again: prompts, tricky
-commands, templates. Each one of them is a plain text file inside a directory.
+A small TUI clipboard manager, for long texts you paste again and again: tricky
+commands, repeated queries templates. Each one of them is a plain text file inside a directory.
+
+The basic philosophy is to keep them in temporal files, and delete them whenever you like.
 
 Find with fuzzy search in order to dave it into the clipboard.
 
@@ -20,7 +22,7 @@ fzp --version    show the version (also -V)
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Oriol35/fzp/main/install.sh)"
 ```
 
-Or, to read the installer before running it:
+I'd recommend you to read the installer before running it:
 
 ```bash
 curl -fsSLo install-fzp.sh https://raw.githubusercontent.com/Oriol35/fzp/main/install.sh
