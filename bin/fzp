@@ -15,6 +15,7 @@ source "$FZP_LIB/pick.sh"
 source "$FZP_LIB/add.sh"
 source "$FZP_LIB/config.sh"
 source "$FZP_LIB/uninstall.sh"
+source "$FZP_LIB/manage.sh"
 
 # The commands, then where the config file and the templates are
 usage() {
@@ -63,5 +64,6 @@ case "${1:-}" in
   _tabs) enter_templates_dir; tabs ;;
   _cycle) enter_templates_dir; cycle "$2" ;;
   _preview) render_preview "$2" "${3:-}" ;;
+  _delete) enter_templates_dir; delete_main "${2:-}" ;;
   *) usage >&2; exit 1 ;;
 esac

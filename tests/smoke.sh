@@ -633,6 +633,107 @@ test_examples_nothing_personal() {
 }
 
 # ---------------------------------------------------------------------------------------------------------------
+# Edit and delete
+
+# Templates in the default folder (~/.local/share/fzp), one argument per <category>/<file>
+make_templates() {
+  local f
+  for f in "$@"; do
+    mkdir -p "$HOME/.local/share/fzp/${f%/*}"
+    printf '# %s\nbody\n' "$f" >"$HOME/.local/share/fzp/$f"
+  done
+}
+# Presses the keys $1 in the delete box for template $2 (relative to the templates folder)
+press_delete() { printf '%s' "$1" | "$root/bin/fzp" _delete "$2"; }
+
+t_dir() { echo "$HOME/.local/share/fzp"; }
+
+test_delete_wrong_then_right() {
+  make_templates a/x.md a/y.md
+  press_delete $'wrong\nx\n' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a/x.md"
+  assert_file "$(t_dir)/a/y.md"
+}
+
+test_delete_esc_cancels() {
+  make_templates a/x.md
+  press_delete $'\e' a/x.md >/dev/null
+  assert_file "$(t_dir)/a/x.md"
+}
+
+test_delete_eof_cancels() {
+  make_templates a/x.md
+  local status=0
+  press_delete 'wro' a/x.md >/dev/null || status=$?
+  assert_eq 0 "$status" status
+  assert_file "$(t_dir)/a/x.md"
+}
+
+test_delete_arrow_is_not_esc() {
+  make_templates a/x.md a/y.md
+  press_delete $'\e[Ax\n' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a/x.md"
+}
+
+test_delete_backspace() {
+  make_templates a/x.md a/y.md
+  press_delete $'xz\x7f\n' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a/x.md"
+}
+
+test_delete_last_removes_folder_on_y() {
+  make_templates a/x.md
+  press_delete $'x\ny' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a"
+}
+
+test_delete_last_keeps_folder_on_esc() {
+  make_templates a/x.md
+  press_delete $'x\n\e' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a/x.md"
+  assert_file "$(t_dir)/a"
+}
+
+test_delete_last_keeps_folder_on_enter() {
+  make_templates a/x.md
+  press_delete $'x\n\n' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a/x.md"
+  assert_file "$(t_dir)/a"
+}
+
+test_delete_folder_with_hidden_file_not_offered() {
+  make_templates a/x.md
+  : >"$(t_dir)/a/.keep"
+  press_delete $'x\ny' a/x.md >/dev/null
+  assert_no_file "$(t_dir)/a/x.md"
+  assert_file "$(t_dir)/a/.keep"
+}
+
+test_delete_name_with_space() {
+  make_templates 'a/my file.md' a/y.md
+  press_delete $'my file\n' 'a/my file.md' >/dev/null
+  assert_no_file "$(t_dir)/a/my file.md"
+}
+
+test_delete_accented_name() {
+  export LC_ALL=C.UTF-8
+  make_templates a/traducció.md a/y.md
+  press_delete $'traducciö\x7fó\n' a/traducció.md >/dev/null
+  assert_no_file "$(t_dir)/a/traducció.md"
+}
+
+test_delete_narrow_terminal() {
+  export LC_ALL=C.UTF-8 COLUMNS=20 LINES=10
+  make_templates a/x.md a/y.md
+  local out widest
+  out="$(press_delete $'x\n' a/x.md)"
+  assert_no_file "$(t_dir)/a/x.md"
+  # Each cursor move starts a new screen line; then drop the remaining escape sequences
+  widest="$(printf '%s' "$out" | sed -E $'s/\e\\[[0-9;]*H/\\n/g; s/\e\\[[0-9;?]*[A-Za-z]//g' | wc -L)"
+  (( widest <= 20 )) || flunk "a line is $widest columns wide on a 20-column terminal"
+}
+
+# ---------------------------------------------------------------------------------------------------------------
 # Runner
 
 tmp_root="$(mktemp -d)"
