@@ -1,99 +1,114 @@
-# The picker's Ctrl-E (edit) and Ctrl-X (delete) keys. fzf hands the terminal over to these callbacks with
-# execute(...), so they draw a small box in the middle of the cleared screen and read keys one by one.
+# The picker's Ctrl-E (edit) and Ctrl-X (delete) keys. Deleting happens inside the picker itself: Ctrl-X turns
+# the search line into a confirmation line, the user types the template's name there and presses Enter.
+# fzf runs the key handler (fzp _key) as a separate process for every press, so the current mode is kept in
+# the file $FZP_STATE: its first line is "search", "delete" or "folder", its second line the template.
 
-# A run of $1 copies of the character $2
-repeat_char() {
-  local s
-  printf -v s '%*s' "$1" ''
-  printf '%s' "${s// /$2}"
+# The key hints shown while searching
+picker_hints() { printf '%s' '↵ copy  ·  tab / shift-tab switch category  ·  ^E edit  ·  ^X delete  ·  esc quit'; }
+
+# The fzf action $1 with argument $2, wrapped in a pair of delimiters that doesn't occur in $2 (a template
+# called "notes (old)" would otherwise end the action early)
+fzf_action() {
+  local pair
+  for pair in '()' '[]' '{}' '<>' '~~' '!!' '@@' '##' '%%' '^^' '&&' '**' ';;' '//' '||'; do
+    if [[ "$2" != *"${pair:0:1}"* && "$2" != *"${pair:1:1}"* ]]; then
+      printf '%s%s%s%s' "$1" "${pair:0:1}" "$2" "${pair:1:1}"
+      return
+    fi
+  done
+  # Every delimiter is taken: show the action without its argument rather than break the picker
+  printf '%s()' "$1"
 }
 
-# Clears the screen and draws a box centered in it: title $1, then one row per other argument. Rows wider
-# than the terminal are cut. The cursor is left at the end of the last row, where the user types.
-popup() {
-  local title="$1" cols rows width=0 line top left inner i last
-  shift
-  cols="$(tput cols 2>/dev/null)" || cols=80
-  rows="$(tput lines 2>/dev/null)" || rows=24
-  for line in "$@"; do (( ${#line} > width )) && width=${#line}; done
-  (( ${#title} + 2 > width )) && width=$(( ${#title} + 2 ))
-  (( width > cols - 4 )) && width=$(( cols - 4 ))
-  (( width < 1 )) && width=1
-  inner=$(( width + 2 ))
-  title="${title:0:$(( inner > 3 ? inner - 3 : 0 ))}"
-  top=$(( (rows - $# - 2) / 2 + 1 ))
-  left=$(( (cols - width - 4) / 2 + 1 ))
-  (( top < 1 )) && top=1
-  (( left < 1 )) && left=1
-
-  printf '\e[H\e[2J'
-  printf '\e[%d;%dH╭─ \e[1;36m%s\e[0m %s╮' "$top" "$left" "$title" "$(repeat_char $(( inner - ${#title} - 3 )) ─)"
-  i=0
-  for line in "$@"; do
-    i=$((i + 1))
-    line="${line:0:width}"
-    printf '\e[%d;%dH│ %s%*s │' $(( top + i )) "$left" "$line" $(( width - ${#line} )) ''
-  done
-  printf '\e[%d;%dH╰%s╯' $(( top + i + 1 )) "$left" "$(repeat_char "$inner" ─)"
-  last="${*: -1}"
-  last="${last:0:width}"
-  printf '\e[%d;%dH' $(( top + i )) $(( left + 2 + ${#last} ))
+# Reads $FZP_STATE into state_mode and state_file
+read_state() {
+  state_mode=search state_file=""
+  [[ -f "${FZP_STATE:-}" ]] || return 0
+  { IFS= read -r state_mode; IFS= read -r state_file; } <"$FZP_STATE" || true
+  [[ -n "$state_mode" ]] || state_mode=search
 }
 
-# Shows popup $1 (title) with rows $2... and a "› " row below them where the user types; the box is drawn
-# again after each key. Enter returns 0 with the text in popup_input. A lone Esc, or the end of the input,
-# returns 1. Arrow and other special keys send Esc followed by more characters: those are skipped.
-popup_read_line() {
-  local key rest
-  popup_input=""
-  while :; do
-    popup "$@" "› $popup_input"
-    IFS= read -rsn1 -d '' key || return 1
-    case "$key" in
-      $'\n' | $'\r') return 0 ;;
-      $'\x7f' | $'\b') popup_input="${popup_input%?}" ;;
-      $'\e')
-        IFS= read -rsn1 -d '' -t 0.05 rest || return 1
-        if [[ "$rest" == [\[O] ]]; then
-          while IFS= read -rsn1 -d '' -t 0.05 rest && [[ "$rest" != [A-Za-z~] ]]; do :; done
-        fi ;;
-      *) [[ "$key" == [[:print:]] ]] && popup_input+="$key" ;;
-    esac
-  done
+write_state() { printf '%s\n%s\n' "$1" "${2:-}" >"$FZP_STATE"; }
+
+# The actions that reload the list and the category tabs after a change
+reload_actions() {
+  printf '%s+%s' "$(fzf_action reload "$FZP_SELF _list")" "$(fzf_action transform-footer "$FZP_SELF _tabs")"
 }
 
-# Reads one key into popup_key; fails at the end of the input
-popup_read_key() { IFS= read -rsn1 -d '' popup_key; }
+# The actions that put the picker back to searching
+search_actions() {
+  write_state search
+  printf 'enable-search+clear-query+%s+%s+%s' "$(fzf_action change-input-label ' search ')" \
+    "$(fzf_action change-prompt '› ')" "$(fzf_action change-header "$(picker_hints)")"
+}
 
-# Deletes template $1 (<category>/<file>, relative to the templates folder) once its name is typed, then
-# offers to delete its category folder when nothing is left in it
-delete_main() {
-  local file="$1" name category error=()
-  [[ -f "$file" ]] || return 0
-  name="$(template_name "$file")"
-  category="${file%%/*}"
-  while :; do
-    popup_read_line "Delete template" "Type $name to delete it." "esc cancels" "${error[@]}" || return 0
-    [[ "$popup_input" == "$name" ]] && break
-    error=("That isn't the name. Try again.")
-  done
-  rm -- "$file"
-  [[ -d "$category" && -z "$(find "$category" -mindepth 1 -print -quit)" ]] || return 0
-  popup "Delete folder" "$category is empty now. Delete it? [y/N]"
-  popup_read_key || return 0
-  [[ "$popup_key" == [yY] ]] && rmdir -- "$category"
-  return 0
+# The actions that ask for template $1's name in the search line, with the optional error $2 above it
+ask_name_actions() {
+  local header
+  header="Type $(template_name "$1") and press ↵ to delete ${1%/*}/$(template_name "$1")."
+  [[ -n "${2:-}" ]] && header=$'\e[31m'"$2"$'\e[0m  '"$header"
+  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label ' delete ')" \
+    "$(fzf_action change-header "$header")"
+}
+
+# Called by fzf for each bound key ($1) with the highlighted template ($2, may be empty) and the text in the
+# search line ($3). Prints the fzf actions to run.
+key_main() {
+  local key="$1" item="${2:-}" query="${3:-}" state_mode state_file editor
+  read_state
+  case "$state_mode:$key" in
+    search:enter) printf accept ;;
+    search:esc) printf abort ;;
+    search:tab | search:btab)
+      cycle "$([[ "$key" == tab ]] && echo 1 || echo -1)"
+      printf '%s+first' "$(reload_actions)" ;;
+    search:ctrl-e)
+      [[ -f "$item" ]] || return 0
+      if ! editor="$(editor_command)"; then
+        fzf_action change-header $'\e[31m'"The editor \"$editor\" wasn't found. Set VISUAL or EDITOR."$'\e[0m'
+        return 0
+      fi
+      printf '%s+%s+refresh-preview' "$(fzf_action execute "$FZP_SELF _edit $(printf '%q' "$item")")" \
+        "$(reload_actions)" ;;
+    search:ctrl-x)
+      [[ -f "$item" ]] || return 0
+      write_state delete "$item"
+      ask_name_actions "$item" ;;
+
+    delete:enter)
+      if [[ ! -f "$state_file" ]]; then search_actions; return 0; fi
+      if [[ "$query" != "$(template_name "$state_file")" ]]; then
+        ask_name_actions "$state_file" "That isn't the name."
+        return 0
+      fi
+      rm -- "$state_file"
+      delete_folder_prompt "${state_file%%/*}" || search_actions
+      printf '+%s' "$(reload_actions)" ;;
+
+    folder:enter)
+      [[ "$query" == [yY] && -d "$state_file" ]] && rmdir -- "$state_file"
+      search_actions
+      printf '+%s' "$(reload_actions)" ;;
+
+    delete:esc | folder:esc) search_actions ;;
+    # Other keys do nothing while confirming
+    *) ;;
+  esac
+}
+
+# When folder $1 is completely empty, prints the actions that ask whether to delete it too; fails otherwise
+delete_folder_prompt() {
+  [[ -d "$1" && -z "$(find "$1" -mindepth 1 -print -quit)" ]] || return 1
+  write_state folder "$1"
+  printf 'clear-query+%s+%s' "$(fzf_action change-input-label ' delete folder ')" \
+    "$(fzf_action change-header "$1 is empty now. Type y and press ↵ to delete it too.")"
 }
 
 # Opens template $1 in the user's editor; fzp's picker comes back when it closes
 edit_main() {
   local file="$1" editor
   [[ -f "$file" ]] || return 0
-  if ! editor="$(editor_command)"; then
-    popup "Edit template" "The editor \"$editor\" wasn't found." "Set VISUAL or EDITOR." "Press any key."
-    popup_read_key || true
-    return 0
-  fi
+  editor="$(editor_command)" || return 0
   # Unquoted on purpose, so VISUAL="code --wait" works
   $editor "$file" || true
 }

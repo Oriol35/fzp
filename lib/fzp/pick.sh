@@ -65,30 +65,31 @@ cycle() {
 copy_template() { template_body "$1" | copy_to_clipboard; }
 
 pick_main() {
-  local entries refresh switch label choice file status=0
+  local entries key keys=() label choice file status=0
   enter_templates_dir
-  export FZP_TAB
+  export FZP_TAB FZP_STATE
   FZP_TAB="$(mktemp)"
-  trap 'rm -f "$FZP_TAB"' EXIT
+  FZP_STATE="$(mktemp)"
+  trap 'rm -f "$FZP_TAB" "$FZP_STATE"' EXIT
   echo all >"$FZP_TAB"
+  echo search >"$FZP_STATE"
 
   entries="$(list)"
   [[ -n "$entries" ]] || { echo "fzp: no templates in $(shorten_home "$templates_dir") yet. \"fzp add\" saves one." >&2; exit 1; }
 
-  refresh="reload($FZP_SELF _list)+transform-footer($FZP_SELF _tabs)"
-  switch="$refresh+first"
+  # These keys mean different things while a delete is being confirmed, so fzp _key decides what they do
+  for key in enter esc tab btab ctrl-e ctrl-x; do
+    keys+=(--bind "$key:transform($FZP_SELF _key $key {1} {q})")
+  done
   label='transform-preview-label:f={1}; n=${f##*/}; echo " ${f%/*}/${n%.*} "'
 
   # Top to bottom: category tabs, list, search input, key hints
   choice="$(fzf_ui --delimiter='\t' --with-nth=2.. --freeze-left=2 --tabstop=1 --info=inline-right \
     --list-label=' FuzzyPaste ' --input-label=' search ' --footer-label=' categories ' \
-    --footer="$(tabs)" --header='↵ copy  ·  tab / shift-tab switch category  ·  ^E edit  ·  ^X delete  ·  esc quit' \
+    --footer="$(tabs)" --header="$(picker_hints)" \
     --preview="$FZP_SELF _preview {1} {q}" \
     --bind "focus:$label" --bind "result:$label" --bind 'change:refresh-preview' \
-    --bind "tab:execute-silent($FZP_SELF _cycle 1)+$switch" \
-    --bind "shift-tab:execute-silent($FZP_SELF _cycle -1)+$switch" \
-    --bind "ctrl-e:execute($FZP_SELF _edit {1})+$refresh+refresh-preview" \
-    --bind "ctrl-x:execute($FZP_SELF _delete {1})+$refresh" \
+    "${keys[@]}" \
     <<<"$entries")" || status=$?
   case "$status" in
     0) ;;

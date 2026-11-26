@@ -652,94 +652,124 @@ make_templates() {
     printf '# %s\nbody\n' "$f" >"$HOME/.local/share/fzp/$f"
   done
 }
-# Presses the keys $1 in the delete box for template $2 (relative to the templates folder)
-press_delete() { printf '%s' "$1" | "$root/bin/fzp" _delete "$2"; }
-
 t_dir() { echo "$HOME/.local/share/fzp"; }
+
+# Presses key $1 in the picker with template $2 highlighted and $3 in the search line; prints fzf's actions.
+# The picker's mode carries over between presses in ~/state, as it does in a real picker.
+press() {
+  export FZP_STATE="$HOME/state" FZP_TAB="$HOME/tab"
+  [[ -f "$FZP_TAB" ]] || echo all >"$FZP_TAB"
+  "$root/bin/fzp" _key "$1" "${2:-}" "${3:-}" </dev/null
+}
+
+test_key_search_mode() {
+  make_templates a/x.md
+  assert_eq accept "$(press enter a/x.md)" enter
+  assert_eq abort "$(press esc a/x.md)" esc
+}
+
+test_delete_asks_in_the_search_line() {
+  make_templates a/x.md a/y.md
+  local out
+  out="$(press ctrl-x a/x.md)"
+  assert_contains "$out" "disable-search+clear-query"
+  assert_contains "$out" "change-header(Type x and press ↵ to delete a/x.)"
+  assert_not_contains "$out" esc
+  assert_eq delete "$(head -n1 "$HOME/state")" mode
+}
 
 test_delete_wrong_then_right() {
   make_templates a/x.md a/y.md
-  press_delete $'wrong\nx\n' a/x.md >/dev/null
+  press ctrl-x a/x.md >/dev/null
+  assert_contains "$(press enter a/y.md wrong)" "That isn't the name."
+  assert_file "$(t_dir)/a/x.md"
+  # The name typed counts, not the template highlighted at the time
+  local out
+  out="$(press enter a/y.md x)"
   assert_no_file "$(t_dir)/a/x.md"
   assert_file "$(t_dir)/a/y.md"
+  assert_contains "$out" "enable-search"
+  assert_contains "$out" "reload("
+  assert_eq search "$(head -n1 "$HOME/state")" mode
 }
 
-test_delete_esc_cancels() {
+test_delete_esc_goes_back() {
   make_templates a/x.md
-  press_delete $'\e' a/x.md >/dev/null
+  press ctrl-x a/x.md >/dev/null
+  local out
+  out="$(press esc a/x.md)"
+  assert_contains "$out" "enable-search"
+  assert_not_contains "$out" abort
   assert_file "$(t_dir)/a/x.md"
+  assert_eq abort "$(press esc a/x.md)" "esc after going back"
 }
 
-test_delete_eof_cancels() {
-  make_templates a/x.md
-  local status=0
-  press_delete 'wro' a/x.md >/dev/null || status=$?
-  assert_eq 0 "$status" status
-  assert_file "$(t_dir)/a/x.md"
-}
-
-test_delete_arrow_is_not_esc() {
-  make_templates a/x.md a/y.md
-  press_delete $'\e[Ax\n' a/x.md >/dev/null
-  assert_no_file "$(t_dir)/a/x.md"
-}
-
-test_delete_backspace() {
-  make_templates a/x.md a/y.md
-  press_delete $'xz\x7f\n' a/x.md >/dev/null
-  assert_no_file "$(t_dir)/a/x.md"
+test_delete_mode_ignores_other_keys() {
+  make_templates a/x.md b/y.md
+  press ctrl-x a/x.md >/dev/null
+  assert_eq "" "$(press tab a/x.md)" tab
+  assert_eq "" "$(press ctrl-e a/x.md)" ctrl-e
+  assert_eq "" "$(press ctrl-x b/y.md)" ctrl-x
+  assert_eq all "$(<"$HOME/tab")" "active tab"
+  assert_eq a/x.md "$(sed -n 2p "$HOME/state")" "template being deleted"
 }
 
 test_delete_last_removes_folder_on_y() {
-  make_templates a/x.md
-  press_delete $'x\ny' a/x.md >/dev/null
+  make_templates a/x.md b/y.md
+  press ctrl-x a/x.md >/dev/null
+  assert_contains "$(press enter a/x.md x)" "a is empty now"
+  press enter b/y.md y >/dev/null
   assert_no_file "$(t_dir)/a"
-}
-
-test_delete_last_keeps_folder_on_esc() {
-  make_templates a/x.md
-  press_delete $'x\n\e' a/x.md >/dev/null
-  assert_no_file "$(t_dir)/a/x.md"
-  assert_file "$(t_dir)/a"
+  assert_eq search "$(head -n1 "$HOME/state")" mode
 }
 
 test_delete_last_keeps_folder_on_enter() {
   make_templates a/x.md
-  press_delete $'x\n\n' a/x.md >/dev/null
+  press ctrl-x a/x.md >/dev/null
+  press enter a/x.md x >/dev/null
+  press enter "" "" >/dev/null
   assert_no_file "$(t_dir)/a/x.md"
+  assert_file "$(t_dir)/a"
+}
+
+test_delete_last_keeps_folder_on_esc() {
+  make_templates a/x.md
+  press ctrl-x a/x.md >/dev/null
+  press enter a/x.md x >/dev/null
+  press esc "" y >/dev/null
   assert_file "$(t_dir)/a"
 }
 
 test_delete_folder_with_hidden_file_not_offered() {
   make_templates a/x.md
   : >"$(t_dir)/a/.keep"
-  press_delete $'x\ny' a/x.md >/dev/null
-  assert_no_file "$(t_dir)/a/x.md"
+  press ctrl-x a/x.md >/dev/null
+  assert_not_contains "$(press enter a/x.md x)" "empty now"
   assert_file "$(t_dir)/a/.keep"
 }
 
 test_delete_name_with_space() {
   make_templates 'a/my file.md' a/y.md
-  press_delete $'my file\n' 'a/my file.md' >/dev/null
+  press ctrl-x 'a/my file.md' >/dev/null
+  press enter 'a/my file.md' 'my file' >/dev/null
   assert_no_file "$(t_dir)/a/my file.md"
 }
 
-test_delete_accented_name() {
-  export LC_ALL=C.UTF-8
-  make_templates a/traducció.md a/y.md
-  press_delete $'traducciö\x7fó\n' a/traducció.md >/dev/null
-  assert_no_file "$(t_dir)/a/traducció.md"
+test_delete_name_with_parentheses() {
+  make_templates 'a/notes (old).md' a/y.md
+  local out
+  out="$(press ctrl-x 'a/notes (old).md')"
+  assert_contains "$out" "change-header[Type notes (old) and press"
+  press enter 'a/notes (old).md' 'notes (old)' >/dev/null
+  assert_no_file "$(t_dir)/a/notes (old).md"
 }
 
-test_delete_narrow_terminal() {
-  export LC_ALL=C.UTF-8 COLUMNS=20 LINES=10
-  make_templates a/x.md a/y.md
-  local out widest
-  out="$(press_delete $'x\n' a/x.md)"
-  assert_no_file "$(t_dir)/a/x.md"
-  # Each cursor move starts a new screen line; then drop the remaining escape sequences
-  widest="$(printf '%s' "$out" | sed -E $'s/\e\\[[0-9;]*H/\\n/g; s/\e\\[[0-9;?]*[A-Za-z]//g' | wc -L)"
-  (( widest <= 20 )) || flunk "a line is $widest columns wide on a 20-column terminal"
+test_tab_switches_category() {
+  make_templates a/x.md b/y.md
+  assert_contains "$(press tab a/x.md)" "+first"
+  assert_eq a "$(<"$HOME/tab")" "after tab"
+  press btab a/x.md >/dev/null
+  assert_eq all "$(<"$HOME/tab")" "after shift-tab"
 }
 
 # An editor that writes its arguments to ~/args and adds "edited" to the file it opens (its last argument)
@@ -760,13 +790,18 @@ test_edit_falls_back_to_editor() {
   assert_eq a/x.md "$(<"$HOME/args")" "editor arguments"
 }
 
+test_edit_key_opens_editor() {
+  make_templates a/x.md
+  stub_editor
+  assert_contains "$(VISUAL=myed press ctrl-e a/x.md)" "execute($root/bin/fzp _edit a/x.md)"
+}
+
 test_edit_missing_editor() {
   make_templates a/x.md
-  local out before status=0
+  local before
   before="$(<"$(t_dir)/a/x.md")"
-  out="$(printf k | VISUAL=nope "$root/bin/fzp" _edit a/x.md)" || status=$?
-  assert_eq 0 "$status" status
-  assert_contains "$out" "wasn't found"
+  assert_contains "$(VISUAL=nope press ctrl-e a/x.md)" "wasn't found"
+  assert_eq "" "$(VISUAL=nope "$root/bin/fzp" _edit a/x.md </dev/null)" "edit output"
   assert_eq "$before" "$(<"$(t_dir)/a/x.md")" "file"
 }
 
@@ -784,15 +819,17 @@ test_pick_has_edit_delete_keys() {
   "$root/bin/fzp" </dev/null
   local args
   args="$(<"$HOME/fzf-args")"
-  assert_contains "$args" "ctrl-e:execute($root/bin/fzp _edit {1})"
-  assert_contains "$args" "ctrl-x:execute($root/bin/fzp _delete {1})"
+  assert_contains "$args" "ctrl-e:transform($root/bin/fzp _key ctrl-e {1} {q})"
+  assert_contains "$args" "ctrl-x:transform($root/bin/fzp _key ctrl-x {1} {q})"
+  assert_contains "$args" "esc:transform($root/bin/fzp _key esc {1} {q})"
   assert_contains "$args" "^E edit  ·  ^X delete"
 }
 
 test_callbacks_ignore_missing_file() {
   make_templates a/x.md
-  assert_eq "" "$("$root/bin/fzp" _delete '' </dev/null)" "delete output"
-  assert_eq "" "$("$root/bin/fzp" _edit nope.md </dev/null)" "edit output"
+  assert_eq "" "$(press ctrl-x '')" "delete with nothing highlighted"
+  assert_eq "" "$(press ctrl-e nope.md)" "edit of a missing file"
+  assert_eq search "$(head -n1 "$HOME/state" 2>/dev/null || echo search)" mode
 }
 
 # ---------------------------------------------------------------------------------------------------------------
