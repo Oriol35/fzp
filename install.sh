@@ -33,21 +33,29 @@ check_basics() {
   (( EUID != 0 )) || die "Run the installer as your normal user, not as root: fzp is installed per user."
   (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )) ||
     die "fzp needs bash 4.4 or newer (this is $BASH_VERSION)."
-  for tool in sed find awk tar sha256sum iconv tput realpath; do
+  for tool in sed find awk tar sha256sum iconv tput realpath grep install mktemp; do
     command -v "$tool" >/dev/null || die "fzp needs \"$tool\", which isn't installed."
   done
 }
 
 need_curl() { command -v curl >/dev/null || die "The installer needs \"curl\" to download, which isn't installed."; }
 
+# Whether folder $1 has every file the installer uses
+has_fzp_files() {
+  [[ -f "$1/bin/fzp" && -f "$1/lib/fzp/common.sh" && -f "$1/lib/fzp/clipboard.sh" &&
+    -f "$1/share/bash-completion/completions/fzp" ]]
+}
+
 # Sets src to a folder with fzp's files: the copy of the repository this script is in, or else the
 # release downloaded from GitHub into the temporary folder $work ($1: the version, or empty for the latest)
 find_source() {
   local self="${BASH_SOURCE[0]:-}" dir tag url
+  src_is_local=n
   if [[ -n "$self" && -f "$self" ]]; then
     dir="$(cd "$(dirname "$self")" && pwd)"
-    if [[ -f "$dir/bin/fzp" && -f "$dir/lib/fzp/common.sh" ]]; then
+    if has_fzp_files "$dir"; then
       src="$dir"
+      src_is_local=y
       return
     fi
   fi
@@ -65,7 +73,7 @@ find_source() {
   curl -fsSL "https://github.com/$repo/archive/refs/tags/$tag.tar.gz" | tar xz -C "$work" ||
     die "Couldn't download fzp $tag."
   src="$(find "$work" -mindepth 1 -maxdepth 1 -type d -name 'fzp-*' | head -n1)"
-  [[ -f "$src/bin/fzp" ]] || die "The fzp $tag download doesn't look like fzp."
+  has_fzp_files "$src" || die "The fzp $tag download is incomplete or doesn't look like fzp."
 }
 
 # The fzf release name for this computer's processor, or fails
@@ -97,12 +105,14 @@ source_version() { sed -n 's/^FZP_VERSION="\(.*\)"$/\1/p' "$1/bin/fzp"; }
 
 # An fzp already installed here: offer to update it. Something else called fzp there: stop.
 check_existing() {
-  local old other status=0
+  local old new other status=0
   if [[ -e "$install_bin" || -L "$install_bin" ]]; then
-    [[ -L "$install_bin" ]] || grep -qs FuzzyPaste "$install_bin" ||
+    # grep follows a symlink, so a link to something that isn't fzp is left alone too
+    grep -qs FuzzyPaste "$install_bin" ||
       die "$(shorten_home "$install_bin") already exists and isn't fzp, so the installer leaves it alone."
     old="$("$install_bin" --version 2>/dev/null | awk '{ print $2 }')"
-    ask "Update fzp ${old:-(unknown version)} to $(source_version "$src")?" y || status=$?
+    new="$(source_version "$src")"
+    ask "Update fzp ${old:-(unknown version)} to ${new:-an unknown version}?" y || status=$?
     (( status == 0 )) || cancel
   fi
   other="$(type -P fzp || true)"
@@ -115,7 +125,8 @@ check_existing() {
 # system, download, or none (fzp won't run until a recent fzf is installed)
 plan_fzf() {
   local error arch status=0
-  if [[ -x "$install_lib/fzf" ]] && fzf_check "$install_lib/fzf" >/dev/null; then
+  # Not through a symlinked folder: install_files replaces that with a real one, and the fzf would be gone
+  if [[ -x "$install_lib/fzf" && ! -L "$install_lib" ]] && fzf_check "$install_lib/fzf" >/dev/null; then
     fzf_plan=keep
     ok_line "fzf $("$install_lib/fzf" --version | cut -d' ' -f1) (downloaded for fzp)"
     return
@@ -202,7 +213,6 @@ plan_path() {
 }
 
 install_files() {
-  local f
   # A previous install's code goes, its downloaded fzf stays when it's still the one to use
   if [[ -L "$install_lib" ]]; then
     rm -f "$install_lib"
@@ -256,7 +266,10 @@ main() {
   local version=""
   while (( $# )); do
     case "$1" in
-      --version) [[ $# -ge 2 ]] || die "--version needs a version, like 0.1.0"; version="$2"; shift ;;
+      --version)
+        [[ $# -ge 2 ]] || die "--version needs a version, like 0.1.0"
+        [[ "$2" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Invalid version \"$2\": expected X.Y.Z, like 0.1.0"
+        version="$2"; shift ;;
       -h | --help) usage; exit 0 ;;
       *) usage >&2; exit 1 ;;
     esac
@@ -271,6 +284,8 @@ main() {
   source "$src/lib/fzp/common.sh"
   source "$src/lib/fzp/clipboard.sh"
   load_config
+  [[ -z "$version" || "$src_is_local" == n ]] ||
+    warn_line "Installing the copy of fzp in $(shorten_home "$src"), so --version $version is ignored."
 
   # Every question first
   check_existing
@@ -286,6 +301,10 @@ main() {
   add_to_path
 
   title "Done"
+  if [[ "$fzf_plan" == none ]]; then
+    printf '   fzp is installed, but it needs fzf 0.67 or newer before it can run.\n\n'
+    return 0
+  fi
   case ":$PATH:" in
     *":$HOME/.local/bin:"*) printf '   Run "fzp" to pick a template, or "fzp help" to see where everything is.\n\n' ;;
     *) printf '   Open a new terminal, then run "fzp" (or "fzp help" to see where everything is).\n\n' ;;
