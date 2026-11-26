@@ -1,5 +1,5 @@
-# The picker's Ctrl-X (delete) key. fzf hands the terminal over to these callbacks with execute(...), so they
-# draw a small box in the middle of the cleared screen and read keys one by one from the terminal.
+# The picker's Ctrl-E (edit) and Ctrl-X (delete) keys. fzf hands the terminal over to these callbacks with
+# execute(...), so they draw a small box in the middle of the cleared screen and read keys one by one.
 
 # A run of $1 copies of the character $2
 repeat_char() {
@@ -83,4 +83,17 @@ delete_main() {
   popup_read_key || return 0
   [[ "$popup_key" == [yY] ]] && rmdir -- "$category"
   return 0
+}
+
+# Opens template $1 in the user's editor; fzp's picker comes back when it closes
+edit_main() {
+  local file="$1" editor
+  [[ -f "$file" ]] || return 0
+  if ! editor="$(editor_command)"; then
+    popup "Edit template" "The editor \"$editor\" wasn't found." "Set VISUAL or EDITOR." "Press any key."
+    popup_read_key || true
+    return 0
+  fi
+  # Unquoted on purpose, so VISUAL="code --wait" works
+  $editor "$file" || true
 }

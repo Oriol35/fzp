@@ -733,6 +733,34 @@ test_delete_narrow_terminal() {
   (( widest <= 20 )) || flunk "a line is $widest columns wide on a 20-column terminal"
 }
 
+# An editor that writes its arguments to ~/args and adds "edited" to the file it opens (its last argument)
+stub_editor() { stub myed 'printf "%s\n" "$@" >"$HOME/args"; echo edited >>"${@: -1}"'; }
+
+test_edit_runs_visual() {
+  make_templates a/x.md
+  stub_editor
+  VISUAL="myed --wait" "$root/bin/fzp" _edit a/x.md </dev/null >/dev/null
+  assert_eq $'--wait\na/x.md' "$(<"$HOME/args")" "editor arguments"
+  assert_eq edited "$(tail -n1 "$(t_dir)/a/x.md")" "last line"
+}
+
+test_edit_falls_back_to_editor() {
+  make_templates a/x.md
+  stub_editor
+  EDITOR=myed "$root/bin/fzp" _edit a/x.md </dev/null >/dev/null
+  assert_eq a/x.md "$(<"$HOME/args")" "editor arguments"
+}
+
+test_edit_missing_editor() {
+  make_templates a/x.md
+  local out before status=0
+  before="$(<"$(t_dir)/a/x.md")"
+  out="$(printf k | VISUAL=nope "$root/bin/fzp" _edit a/x.md)" || status=$?
+  assert_eq 0 "$status" status
+  assert_contains "$out" "wasn't found"
+  assert_eq "$before" "$(<"$(t_dir)/a/x.md")" "file"
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Runner
 

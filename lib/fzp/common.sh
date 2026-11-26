@@ -161,6 +161,14 @@ template_description() { head -n1 "$1" | sed 's/\r$//' | strip_hashes; }
 # after it, byte for byte (a line holding only a Windows line ending counts as blank)
 template_body() { tail -n +2 "$1" | sed $'/[^\r]/,$!d'; }
 
+# The editor to open templates with, as VISUAL or EDITOR give it (it may carry options, like "code --wait");
+# fails when its command isn't installed
+editor_command() {
+  local editor="${VISUAL:-${EDITOR:-nano}}"
+  printf '%s' "$editor"
+  command -v "${editor%% *}" >/dev/null
+}
+
 # For fzp add, which mixes fzf screens with plain terminal prompts: take over the whole terminal
 # like vim does for all its steps, and give the previous contents back on exit. (fzf does this by
 # itself for the picker; --height=100% would too, but switches back after each step.)

@@ -148,8 +148,7 @@ add_main() {
       drop_leading_blank_lines "$text"
       [[ -s "$text" ]] || add_fail "The clipboard is empty or doesn't hold text." ;;
     editor)
-      editor="${VISUAL:-${EDITOR:-nano}}"
-      command -v "${editor%% *}" >/dev/null || add_fail "The editor \"$editor\" wasn't found. Set VISUAL or EDITOR."
+      editor="$(editor_command)" || add_fail "The editor \"$editor\" wasn't found. Set VISUAL or EDITOR."
       # The editor gets the normal screen; unquoted on purpose, so VISUAL="code --wait" works
       leave_screen
       $editor "$text" || add_fail "The editor ($editor) exited with an error."
