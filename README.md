@@ -16,6 +16,16 @@ fzp help         show help (also -h, --help)
 fzp --version    show the version (also -V)
 ```
 
+In the picker:
+
+```
+enter            copy the template
+tab / shift-tab  switch category
+ctrl-e           edit the template in your editor ($VISUAL, $EDITOR, or nano)
+ctrl-x           delete the template (type its name to confirm)
+esc              quit
+```
+
 ## Install
 
 ```bash

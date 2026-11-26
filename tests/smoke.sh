@@ -353,6 +353,15 @@ test_fzf_check() {
 
 test_fzf_missing_message() {
   rm "$HOME/stubs/fzf"
+  # The system folders without any fzf in them, so the real one (which draws on the terminal) can't run
+  local d f
+  mkdir "$HOME/nofzf"
+  for d in /usr/local/bin /usr/bin /bin; do
+    for f in "$d"/*; do
+      [[ "${f##*/}" == fzf || -e "$HOME/nofzf/${f##*/}" ]] || ln -s "$f" "$HOME/nofzf/"
+    done
+  done
+  export PATH="$HOME/stubs:$HOME/nofzf"
   mkdir -p "$HOME/.local/share/fzp/a" && printf '# x\ny\n' >"$HOME/.local/share/fzp/a/x.md"
   local out status=0
   out="$("$root/bin/fzp" 2>&1)" || status=$?
@@ -759,6 +768,31 @@ test_edit_missing_editor() {
   assert_eq 0 "$status" status
   assert_contains "$out" "wasn't found"
   assert_eq "$before" "$(<"$(t_dir)/a/x.md")" "file"
+}
+
+test_active_tab_falls_back() {
+  make_templates a/x.md
+  export FZP_TAB="$HOME/tab"
+  echo gone >"$FZP_TAB"
+  assert_contains "$("$root/bin/fzp" _list)" "a/x.md"
+  assert_eq all "$(<"$FZP_TAB")" "active tab"
+}
+
+test_pick_has_edit_delete_keys() {
+  make_templates a/x.md
+  stub fzf 'printf "%s\n" "$@" >"$HOME/fzf-args"; exit 130'
+  "$root/bin/fzp" </dev/null
+  local args
+  args="$(<"$HOME/fzf-args")"
+  assert_contains "$args" "ctrl-e:execute($root/bin/fzp _edit {1})"
+  assert_contains "$args" "ctrl-x:execute($root/bin/fzp _delete {1})"
+  assert_contains "$args" "^E edit  ·  ^X delete"
+}
+
+test_callbacks_ignore_missing_file() {
+  make_templates a/x.md
+  assert_eq "" "$("$root/bin/fzp" _delete '' </dev/null)" "delete output"
+  assert_eq "" "$("$root/bin/fzp" _edit nope.md </dev/null)" "edit output"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
