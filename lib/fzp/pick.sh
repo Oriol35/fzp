@@ -70,7 +70,7 @@ pick_main() {
   export FZP_TAB FZP_STATE
   FZP_TAB="$(mktemp)"
   FZP_STATE="$(mktemp)"
-  trap 'rm -f "$FZP_TAB" "$FZP_STATE"' EXIT
+  trap 'rm -f "$FZP_TAB" "$FZP_STATE" "$FZP_STATE.error"' EXIT
   echo all >"$FZP_TAB"
   echo search >"$FZP_STATE"
 
@@ -88,7 +88,8 @@ pick_main() {
     --list-label=' FuzzyPaste ' --input-label=' search ' --footer-label=' categories ' \
     --footer="$(tabs)" --header="$(picker_hints)" \
     --preview="$FZP_SELF _preview {1} {q}" \
-    --bind "focus:$label" --bind "result:$label" --bind 'change:refresh-preview' \
+    --bind "focus:$label" --bind "result:$label" \
+    --bind "change:refresh-preview+transform([[ ! -e \"\$FZP_STATE.error\" ]] || $FZP_SELF _key change {1} {q})" \
     "${keys[@]}" \
     <<<"$entries")" || status=$?
   case "$status" in

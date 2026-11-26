@@ -673,7 +673,7 @@ test_delete_asks_in_the_search_line() {
   local out
   out="$(press ctrl-x a/x.md)"
   assert_contains "$out" "disable-search+clear-query"
-  assert_contains "$out" "change-input-label( delete - a/x )"
+  assert_contains "$out" "change-input-label( "$'\e[1;31m'"delete - a/x"$'\e[0m'" )"
   assert_contains "$out" "change-header(Type x to delete.)"
   assert_not_contains "$out" esc
   assert_eq delete "$(head -n1 "$HOME/state")" mode
@@ -692,6 +692,25 @@ test_delete_wrong_then_right() {
   assert_contains "$out" "enable-search"
   assert_contains "$out" "reload("
   assert_eq search "$(head -n1 "$HOME/state")" mode
+}
+
+test_delete_error_clears_when_typing() {
+  make_templates a/x.md a/y.md
+  press ctrl-x a/x.md >/dev/null
+  press enter a/x.md wrong >/dev/null
+  assert_file "$HOME/state.error"
+  # fzf empties the search line after a wrong name, which counts as a change: the error stays
+  assert_eq "" "$(press change a/x.md '')" "change to an empty line"
+  assert_eq "change-header(Type x to delete.)" "$(press change a/x.md w)" "first key typed"
+  assert_no_file "$HOME/state.error"
+  assert_eq "" "$(press change a/x.md wr)" "next key typed"
+}
+
+test_pick_clears_error_only_after_one() {
+  make_templates a/x.md
+  stub fzf 'printf "%s\n" "$@" >"$HOME/fzf-args"; exit 130'
+  "$root/bin/fzp" </dev/null
+  assert_contains "$(<"$HOME/fzf-args")" "change:refresh-preview+transform([[ ! -e \"\$FZP_STATE.error\" ]] || $root/bin/fzp _key change {1} {q})"
 }
 
 test_delete_esc_goes_back() {
@@ -718,7 +737,7 @@ test_delete_mode_ignores_other_keys() {
 test_delete_last_removes_folder_on_y() {
   make_templates a/x.md b/y.md
   press ctrl-x a/x.md >/dev/null
-  assert_contains "$(press enter a/x.md x)" "delete folder - a "
+  assert_contains "$(press enter a/x.md x)" "delete folder - a"$'\e[0m'" )"
   press enter b/y.md y >/dev/null
   assert_no_file "$(t_dir)/a"
   assert_eq search "$(head -n1 "$HOME/state")" mode
@@ -760,7 +779,7 @@ test_delete_name_with_parentheses() {
   make_templates 'a/notes (old).md' a/y.md
   local out
   out="$(press ctrl-x 'a/notes (old).md')"
-  assert_contains "$out" "change-input-label[ delete - a/notes (old) ]"
+  assert_contains "$out" "change-input-label{ "$'\e[1;31m'"delete - a/notes (old)"$'\e[0m'" }"
   press enter 'a/notes (old).md' 'notes (old)' >/dev/null
   assert_no_file "$(t_dir)/a/notes (old).md"
 }

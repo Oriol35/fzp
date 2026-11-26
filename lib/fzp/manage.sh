@@ -1,7 +1,8 @@
 # The picker's Ctrl-E (edit) and Ctrl-X (delete) keys. Deleting happens inside the picker itself: Ctrl-X turns
 # the search line into a confirmation line, the user types the template's name there and presses Enter.
 # fzf runs the key handler (fzp _key) as a separate process for every press, so the current mode is kept in
-# the file $FZP_STATE: its first line is "search", "delete" or "folder", its second line the template.
+# the file $FZP_STATE: its first line is "search", "delete" or "folder", its second line the template. The
+# file $FZP_STATE.error exists while a wrong name is shown, until the user types again.
 
 # The key hints shown while searching
 picker_hints() { printf '%s' '↵ copy  ·  tab / shift-tab switch category  ·  ^E edit  ·  ^X delete  ·  esc quit'; }
@@ -28,7 +29,10 @@ read_state() {
   [[ -n "$state_mode" ]] || state_mode=search
 }
 
-write_state() { printf '%s\n%s\n' "$1" "${2:-}" >"$FZP_STATE"; }
+write_state() {
+  printf '%s\n%s\n' "$1" "${2:-}" >"$FZP_STATE"
+  rm -f "$FZP_STATE.error"
+}
 
 # The actions that reload the list and the category tabs after a change
 reload_actions() {
@@ -43,13 +47,13 @@ search_actions() {
 }
 
 # The actions that ask for template $1's name in the search line, with the optional error $2 above it. The
-# label over the search line says which template; the line below only says what to type.
+# label over the search line, in red, says which template; the line below only says what to type.
 ask_name_actions() {
   local name header
   name="$(template_name "$1")"
   header="Type $name to delete."
   [[ -n "${2:-}" ]] && header=$'\e[31m'"$2"$'\e[0m  '"$header"
-  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label " delete - ${1%/*}/$name ")" \
+  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label $' \e[1;31m'"delete - ${1%/*}/$name"$'\e[0m ')" \
     "$(fzf_action change-header "$header")"
 }
 
@@ -81,6 +85,7 @@ key_main() {
       if [[ ! -f "$state_file" ]]; then search_actions; return 0; fi
       if [[ "$query" != "$(template_name "$state_file")" ]]; then
         ask_name_actions "$state_file" "That isn't the name."
+        : >"$FZP_STATE.error"
         return 0
       fi
       rm -- "$state_file"
@@ -93,6 +98,11 @@ key_main() {
       printf '+%s' "$(reload_actions)" ;;
 
     delete:esc | folder:esc) search_actions ;;
+    # Typing again after a wrong name: the error goes away
+    delete:change)
+      [[ -n "$query" && -f "$FZP_STATE.error" ]] || return 0
+      rm -f "$FZP_STATE.error"
+      fzf_action change-header "Type $(template_name "$state_file") to delete." ;;
     # Other keys do nothing while confirming
     *) ;;
   esac
@@ -102,7 +112,7 @@ key_main() {
 delete_folder_prompt() {
   [[ -d "$1" && -z "$(find "$1" -mindepth 1 -print -quit)" ]] || return 1
   write_state folder "$1"
-  printf 'clear-query+%s+%s' "$(fzf_action change-input-label " delete folder - $1 ")" \
+  printf 'clear-query+%s+%s' "$(fzf_action change-input-label $' \e[1;31m'"delete folder - $1"$'\e[0m ')" \
     "$(fzf_action change-header "It's empty now. Type y to delete it too.")"
 }
 
