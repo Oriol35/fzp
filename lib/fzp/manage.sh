@@ -42,12 +42,14 @@ search_actions() {
     "$(fzf_action change-prompt '› ')" "$(fzf_action change-header "$(picker_hints)")"
 }
 
-# The actions that ask for template $1's name in the search line, with the optional error $2 above it
+# The actions that ask for template $1's name in the search line, with the optional error $2 above it. The
+# label over the search line says which template; the line below only says what to type.
 ask_name_actions() {
-  local header
-  header="Type $(template_name "$1") and press ↵ to delete ${1%/*}/$(template_name "$1")."
+  local name header
+  name="$(template_name "$1")"
+  header="Type $name to delete."
   [[ -n "${2:-}" ]] && header=$'\e[31m'"$2"$'\e[0m  '"$header"
-  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label ' delete ')" \
+  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label " delete - ${1%/*}/$name ")" \
     "$(fzf_action change-header "$header")"
 }
 
@@ -100,8 +102,8 @@ key_main() {
 delete_folder_prompt() {
   [[ -d "$1" && -z "$(find "$1" -mindepth 1 -print -quit)" ]] || return 1
   write_state folder "$1"
-  printf 'clear-query+%s+%s' "$(fzf_action change-input-label ' delete folder ')" \
-    "$(fzf_action change-header "$1 is empty now. Type y and press ↵ to delete it too.")"
+  printf 'clear-query+%s+%s' "$(fzf_action change-input-label " delete folder - $1 ")" \
+    "$(fzf_action change-header "It's empty now. Type y to delete it too.")"
 }
 
 # Opens template $1 in the user's editor; fzp's picker comes back when it closes

@@ -673,7 +673,8 @@ test_delete_asks_in_the_search_line() {
   local out
   out="$(press ctrl-x a/x.md)"
   assert_contains "$out" "disable-search+clear-query"
-  assert_contains "$out" "change-header(Type x and press ↵ to delete a/x.)"
+  assert_contains "$out" "change-input-label( delete - a/x )"
+  assert_contains "$out" "change-header(Type x to delete.)"
   assert_not_contains "$out" esc
   assert_eq delete "$(head -n1 "$HOME/state")" mode
 }
@@ -717,7 +718,7 @@ test_delete_mode_ignores_other_keys() {
 test_delete_last_removes_folder_on_y() {
   make_templates a/x.md b/y.md
   press ctrl-x a/x.md >/dev/null
-  assert_contains "$(press enter a/x.md x)" "a is empty now"
+  assert_contains "$(press enter a/x.md x)" "delete folder - a "
   press enter b/y.md y >/dev/null
   assert_no_file "$(t_dir)/a"
   assert_eq search "$(head -n1 "$HOME/state")" mode
@@ -744,7 +745,7 @@ test_delete_folder_with_hidden_file_not_offered() {
   make_templates a/x.md
   : >"$(t_dir)/a/.keep"
   press ctrl-x a/x.md >/dev/null
-  assert_not_contains "$(press enter a/x.md x)" "empty now"
+  assert_not_contains "$(press enter a/x.md x)" "delete folder"
   assert_file "$(t_dir)/a/.keep"
 }
 
@@ -759,7 +760,7 @@ test_delete_name_with_parentheses() {
   make_templates 'a/notes (old).md' a/y.md
   local out
   out="$(press ctrl-x 'a/notes (old).md')"
-  assert_contains "$out" "change-header[Type notes (old) and press"
+  assert_contains "$out" "change-input-label[ delete - a/notes (old) ]"
   press enter 'a/notes (old).md' 'notes (old)' >/dev/null
   assert_no_file "$(t_dir)/a/notes (old).md"
 }
