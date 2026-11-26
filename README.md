@@ -1,7 +1,7 @@
 # FuzzyPaste (fzp)
 
 A small TUI clipboard manager, for long texts you paste again and again: tricky
-commands, repeated queries templates. Each one of them is a plain text file inside a directory.
+commands, repeated queries and templates. Each one of them is a plain text file inside a directory.
 
 The basic philosophy is to keep them in temporal files, and delete them whenever you like.
 
@@ -32,7 +32,7 @@ bash install-fzp.sh
 
 ### Installer
 
-Works for your user only (no `sudo`), and asks every question before it changes anything. It installs the latest release into the usual per-user folders:
+Works for your user only (no `sudo`!), and asks every question before changing anything. It installs the latest release into the usual per-user folders:
 
 | What | Where |
 |---|---|
@@ -56,7 +56,7 @@ If `~/.local/bin` isn't on your `PATH`, it offers to add it in `~/.bashrc` (keep
   too old, the installer offers to download fzf's official release, checks it against fzf's published
   checksums, and keeps it in `~/.local/lib/fzp/` for fzp alone: it isn't put on your `PATH`.
 - A clipboard tool: **wl-clipboard** (Wayland), or **xclip** or **xsel** (X11)
-- **Recommended**: **gawk** (case-insensitive highlights in the preview) and **bash-completion** (Tab completion)
+- **Optional**: **gawk** (case-insensitive highlights) and **bash-completion** (Tab completion)
 
 The installer checks for all of these and tells you what's missing.
 
@@ -66,9 +66,9 @@ Your templates folder holds one folder per category, and each text file inside i
 
 ```
 ~/.local/share/fzp/
-├── prompts/
-│   ├── code-review.md
-│   └── diagnose-bug.md
+├── mail-templates/
+│   ├── professional.md
+│   └── meeting.md
 └── commands/
     ├── largest-dirs.sh
     └── http-timing.sh
@@ -78,7 +78,7 @@ Any plain-text extension works: `.md`, `.txt`, `.sh`, `.sql`…
 
 > Pick the one that gives your editor the right highlighting.
 
-### The first line of a template is the description. Everything after that is what gets copypasted, exactly as it is in the file:
+### The first line of a template will always be the file description. Everything after that gets copypasted, in plain text format:
 
 ```
 # Email cordial salute for university ^-^
