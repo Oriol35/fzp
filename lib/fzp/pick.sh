@@ -32,23 +32,25 @@ tabs() {
 # Category and name stay frozen while the description scrolls to the match. Names are padded
 # with U+2800 (braille blank) because fzf trims trailing spaces in frozen fields.
 list() {
-  local active f files=() name width=0 cat_width=0 pad category
+  local active f files=() names=() name width=0 cat_width=0 pad category i
   active="$(active_tab)"
   while IFS= read -r f; do
     [[ "$active" == all || "$f" == "$active/"* ]] || continue
     files+=("$f")
-    name="$(template_name "$f")"
-    (( ${#name} > width )) && width=${#name}
+    name_of "$f"
+    names+=("$REPLY")
+    (( ${#REPLY} > width )) && width=${#REPLY}
     category="${f%%/*}"
     (( ${#category} > cat_width )) && cat_width=${#category}
   done < <(template_files)
-  for f in "${files[@]}"; do
-    name="$(template_name "$f")"
+  for i in "${!files[@]}"; do
+    f="${files[i]}" name="${names[i]}"
     printf -v pad '%*s' $(( width + 2 - ${#name} )) ''
     pad="${pad// /$'\xe2\xa0\x80'}"
     category=""
     [[ "$active" == all ]] && printf -v category '\e[36m%-*s\e[0m' $(( cat_width + 2 )) "${f%%/*}"
-    printf '%s\t%s\t%s%s\t\e[2m%s\e[0m\n' "$f" "$category" "$name" "$pad" "$(template_description "$f")"
+    description_of "$f"
+    printf '%s\t%s\t%s%s\t\e[2m%s\e[0m\n' "$f" "$category" "$name" "$pad" "$REPLY"
   done
 }
 

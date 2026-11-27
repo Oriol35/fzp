@@ -145,17 +145,34 @@ template_files() {
     { LC_ALL=C xargs -0 -r grep -lIZ '' -- || true; } | tr '\0' '\n' | sed 's|^\./||' | sort
 }
 
-# A template's name: its file name without the folder and the extension
+# A template's name: its file name without the folder and the extension. Sets REPLY (no subshell, for the
+# loops that name every template), or prints it when called as template_name.
+name_of() {
+  REPLY="${1##*/}"
+  REPLY="${REPLY%.*}"
+}
 template_name() {
-  local name="${1##*/}"
-  printf '%s' "${name%.*}"
+  name_of "$1"
+  printf '%s' "$REPLY"
 }
 
 # A leading "#", "##"... and the spaces after it aren't part of a description
 strip_hashes() { sed 's/^#\+ *//'; }
 
-# A template's description: its first line, without the leading "#"s or a Windows line ending
-template_description() { head -n1 "$1" | sed 's/\r$//' | strip_hashes; }
+# A template's description: its first line, without the leading "#"s or a Windows line ending.
+# description_of sets REPLY, with no process started (list reads one per template).
+description_of() {
+  REPLY=""
+  IFS= read -r REPLY <"$1" || [[ -n "$REPLY" ]] || true
+  REPLY="${REPLY%$'\r'}"
+  [[ "$REPLY" == '#'* ]] || return 0
+  while [[ "$REPLY" == '#'* ]]; do REPLY="${REPLY#\#}"; done
+  REPLY="${REPLY#"${REPLY%%[! ]*}"}"
+}
+template_description() {
+  description_of "$1"
+  printf '%s\n' "$REPLY"
+}
 
 # A template's body, the part fzp copies: everything after the description line and the blank lines right
 # after it, byte for byte (a line holding only a Windows line ending counts as blank)
@@ -211,34 +228,45 @@ fzf_ui() {
 
 # The preview needs GNU awk (case-insensitive matching, accented letters counted as one); some
 # systems install it as gawk next to a different default awk
-fzp_awk="$(command -v gawk || echo awk)"
+fzp_awk="${FZP_AWK:-$(command -v gawk || echo awk)}"
 
-# Wraps lines at spaces to fit $1 columns, keeping each line's indentation
-word_wrap() {
-  "$fzp_awk" -v w="$1" '
-    length($0) <= w { print; next }
-    {
-      match($0, /^[ \t]*/); indent = substr($0, 1, RLENGTH); line = indent
-      n = split(substr($0, RLENGTH + 1), words, " ")
+# The preview, in one awk pass (it runs on every cursor move, so each extra process is felt): a blank top
+# margin, the description (the first line, without leading "#"s or a Windows line ending) in bold cyan, a
+# blank line, then the body (see template_body), all wrapped at spaces to the preview width keeping each
+# line's indentation. Every case-insensitive occurrence of the words of the fzf query ($2, optional) is
+# marked in bold underlined magenta; negated (!word) and | terms are skipped.
+render_preview() {
+  local width=$(( ${FZF_PREVIEW_COLUMNS:-80} - 1 ))
+  # The query goes through the environment, as awk -v would treat backslashes in it as escapes
+  q="${2:-}" "$fzp_awk" -v w="$width" '
+    function hl(s, base,   out) {
+      if (re == "") return s
+      out = ""
+      while (match(s, re)) {
+        out = out substr(s, 1, RSTART - 1) "\033[1;4;35m" substr(s, RSTART, RLENGTH) "\033[0m" base
+        s = substr(s, RSTART + RLENGTH)
+      }
+      return out s
+    }
+    function emit(s, desc) {
+      if (desc) print "\033[1;36m" hl(s, "\033[1;36m") "\033[0m"
+      else print hl(s, "")
+    }
+    function wrap(s, desc,   indent, n, words, room, line, i) {
+      if (length(s) <= w) { emit(s, desc); return }
+      match(s, /^[ \t]*/); indent = substr(s, 1, RLENGTH); line = indent
+      n = split(substr(s, RLENGTH + 1), words, " ")
       room = w - length(indent); if (room < 10) room = 10
       for (i = 1; i <= n; i++) {
-        if (line != indent && length(line) + 1 + length(words[i]) > w) { print line; line = indent }
-        while (length(words[i]) > room) { print indent substr(words[i], 1, room); words[i] = substr(words[i], room + 1) }
+        if (line != indent && length(line) + 1 + length(words[i]) > w) { emit(line, desc); line = indent }
+        while (length(words[i]) > room) { emit(indent substr(words[i], 1, room), desc); words[i] = substr(words[i], room + 1) }
         line = line (line == indent ? "" : " ") words[i]
       }
-      print line
-    }'
-}
-
-# Marks every case-insensitive occurrence of the fzf query's words ($1) in bold underlined magenta,
-# then switches back to the line's own style ($2). Negated (!word) and | terms are skipped.
-highlight() {
-  # Through the environment, as awk -v would treat backslashes in the query as escapes
-  q="$1" base="$2" "$fzp_awk" '
+      emit(line, desc)
+    }
     BEGIN {
-      q = ENVIRON["q"]; base = ENVIRON["base"]
       IGNORECASE = 1
-      n = split(q, terms, " ")
+      n = split(ENVIRON["q"], terms, " ")
       for (i = 1; i <= n; i++) {
         t = terms[i]
         if (t ~ /^!/ || t == "|") continue
@@ -247,25 +275,11 @@ highlight() {
         gsub(/[][\\.^$*+?(){}|\/]/, "\\\\&", t)
         re = re (re == "" ? "" : "|") t
       }
+      print ""
     }
-    re == "" { print; next }
-    {
-      s = $0; out = ""
-      while (match(s, re)) {
-        out = out substr(s, 1, RSTART - 1) "\033[1;4;35m" substr(s, RSTART, RLENGTH) "\033[0m" base
-        s = substr(s, RSTART + RLENGTH)
-      }
-      print out s
-    }'
-}
-
-# A blank top margin, the description in bold cyan, then the body, all wrapped to the preview
-# width, with the search query ($2, optional) highlighted
-render_preview() {
-  local width=$(( ${FZF_PREVIEW_COLUMNS:-80} - 1 )) query="${2:-}"
-  echo
-  template_description "$1" | word_wrap "$width" | highlight "$query" $'\e[1;36m' |
-    sed $'s/.*/\e[1;36m&\e[0m/'
-  echo
-  template_body "$1" | word_wrap "$width" | highlight "$query" ''
+    NR == 1 { s = $0; sub(/\r$/, "", s); sub(/^#+ */, "", s); wrap(s, 1); next }
+    NR == 2 { print "" }
+    { if (!body) { if ($0 !~ /[^\r]/) next; body = 1 }; wrap($0, 0) }
+    END { if (NR < 2) print "" }
+  ' "$1"
 }
