@@ -67,12 +67,15 @@ cycle() {
 copy_template() { template_body "$1" | copy_to_clipboard; }
 
 pick_main() {
-  local entries key keys=() label choice file status=0
+  local entries key keys=() label choice file status=0 fzp_tmp
   enter_templates_dir
   export FZP_TAB FZP_STATE
-  FZP_TAB="$(mktemp)"
-  FZP_STATE="$(mktemp)"
-  trap 'rm -f "$FZP_TAB" "$FZP_STATE" "$FZP_STATE.error"' EXIT
+  # One private folder (mode 700) for the files fzf's callbacks share, so nobody else can plant a link where
+  # one of them is written
+  fzp_tmp="$(mktemp -d)"
+  FZP_TAB="$fzp_tmp/tab"
+  FZP_STATE="$fzp_tmp/state"
+  trap "rm -rf '$fzp_tmp'" EXIT
   echo all >"$FZP_TAB"
   echo search >"$FZP_STATE"
 
