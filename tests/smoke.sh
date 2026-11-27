@@ -734,37 +734,43 @@ test_delete_mode_ignores_other_keys() {
   assert_eq a/x.md "$(sed -n 2p "$HOME/state")" "template being deleted"
 }
 
-test_delete_last_removes_folder_on_y() {
-  make_templates a/x.md b/y.md
+test_delete_last_template_keeps_folder_without_asking() {
+  make_templates a/x.md
   press ctrl-x a/x.md >/dev/null
-  assert_contains "$(press enter a/x.md x)" "delete folder - a"$'\e[0m'" )"
-  press enter b/y.md y >/dev/null
-  assert_no_file "$(t_dir)/a"
+  assert_not_contains "$(press enter a/x.md x)" "delete category"
+  assert_no_file "$(t_dir)/a/x.md"
+  assert_file "$(t_dir)/a"
   assert_eq search "$(head -n1 "$HOME/state")" mode
 }
 
-test_delete_last_keeps_folder_on_enter() {
-  make_templates a/x.md
-  press ctrl-x a/x.md >/dev/null
-  press enter a/x.md x >/dev/null
-  press enter "" "" >/dev/null
-  assert_no_file "$(t_dir)/a/x.md"
+# On the tab of an empty category, nothing is highlighted and Ctrl-X asks for the category's name
+test_delete_empty_category_on_its_tab() {
+  make_templates a/x.md b/y.md
+  rm "$(t_dir)/a/x.md"
+  echo a >"$HOME/tab"
+  local out
+  out="$(press ctrl-x '')"
+  assert_contains "$out" "change-input-label( "$'\e[1;31m'"delete category - a"$'\e[0m'" )"
+  assert_contains "$out" "change-header(Type a to delete.)"
+  assert_contains "$(press enter '' wrong)" "That isn't the name."
   assert_file "$(t_dir)/a"
+  assert_contains "$(press enter '' a)" "reload("
+  assert_no_file "$(t_dir)/a"
+  assert_file "$(t_dir)/b/y.md"
+  assert_eq search "$(head -n1 "$HOME/state")" mode
 }
 
-test_delete_last_keeps_folder_on_esc() {
-  make_templates a/x.md
-  press ctrl-x a/x.md >/dev/null
-  press enter a/x.md x >/dev/null
-  press esc "" y >/dev/null
-  assert_file "$(t_dir)/a"
-}
-
-test_delete_folder_with_hidden_file_not_offered() {
-  make_templates a/x.md
+test_delete_category_not_offered_elsewhere() {
+  make_templates a/x.md b/y.md
+  rm "$(t_dir)/a/x.md"
+  # On the all tab, a non-empty category tab, or an empty one holding a hidden file
+  echo all >"$HOME/tab"
+  assert_eq "" "$(press ctrl-x '')" "all tab"
+  echo b >"$HOME/tab"
+  assert_eq "" "$(press ctrl-x '')" "category with templates"
   : >"$(t_dir)/a/.keep"
-  press ctrl-x a/x.md >/dev/null
-  assert_not_contains "$(press enter a/x.md x)" "delete folder"
+  echo a >"$HOME/tab"
+  assert_eq "" "$(press ctrl-x '')" "folder with a hidden file"
   assert_file "$(t_dir)/a/.keep"
 }
 

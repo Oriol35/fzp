@@ -1,7 +1,8 @@
 # The picker's Ctrl-E (edit) and Ctrl-X (delete) keys. Deleting happens inside the picker itself: Ctrl-X turns
-# the search line into a confirmation line, the user types the template's name there and presses Enter.
+# the search line into a confirmation line, the user types the name there and presses Enter. It deletes the
+# highlighted template, or, on the tab of an empty category (nothing to highlight), that category's folder.
 # fzf runs the key handler (fzp _key) as a separate process for every press, so the current mode is kept in
-# the file $FZP_STATE: its first line is "search", "delete" or "folder", its second line the template. The
+# the file $FZP_STATE: its first line is "search" or "delete", its second line the template or folder. The
 # file $FZP_STATE.error exists while a wrong name is shown, until the user types again.
 
 # The key hints shown while searching
@@ -46,21 +47,37 @@ search_actions() {
     "$(fzf_action change-prompt '› ')" "$(fzf_action change-header "$(picker_hints)")"
 }
 
-# The actions that ask for template $1's name in the search line, with the optional error $2 above it. The
-# label over the search line, in red, says which template; the line below only says what to type.
+# What has to be typed to delete $1, a template or an empty category folder: the template's name, or the
+# folder's. Sets delete_name and delete_label (the red label over the search line).
+delete_target() {
+  if [[ -d "$1" ]]; then
+    delete_name="$1"
+    delete_label="delete category - $1"
+  else
+    delete_name="$(template_name "$1")"
+    delete_label="delete - ${1%/*}/$delete_name"
+  fi
+}
+
+# The actions that ask for the name of $1 (a template or an empty category) in the search line, with the
+# optional error $2 above it. The label over the search line, in red, says which one; the line below only
+# says what to type.
 ask_name_actions() {
-  local name header
-  name="$(template_name "$1")"
-  header="Type $name to delete."
+  local delete_name delete_label header
+  delete_target "$1"
+  header="Type $delete_name to delete."
   [[ -n "${2:-}" ]] && header=$'\e[31m'"$2"$'\e[0m  '"$header"
-  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label $' \e[1;31m'"delete - ${1%/*}/$name"$'\e[0m ')" \
+  printf 'disable-search+clear-query+%s+%s' "$(fzf_action change-input-label $' \e[1;31m'"$delete_label"$'\e[0m ')" \
     "$(fzf_action change-header "$header")"
 }
+
+# Whether category folder $1 is completely empty (hidden files count)
+is_empty_dir() { [[ -d "$1" && -z "$(find "$1" -mindepth 1 -print -quit)" ]]; }
 
 # Called by fzf for each bound key ($1) with the highlighted template ($2, may be empty) and the text in the
 # search line ($3). Prints the fzf actions to run.
 key_main() {
-  local key="$1" item="${2:-}" query="${3:-}" state_mode state_file editor
+  local key="$1" item="${2:-}" query="${3:-}" state_mode state_file editor delete_name delete_label
   read_state
   case "$state_mode:$key" in
     search:enter) printf accept ;;
@@ -77,43 +94,36 @@ key_main() {
       printf '%s+%s+refresh-preview' "$(fzf_action execute "$FZP_SELF _edit $(printf '%q' "$item")")" \
         "$(reload_actions)" ;;
     search:ctrl-x)
-      [[ -f "$item" ]] || return 0
+      # Nothing highlighted: only the tab of an empty category (reached with tab) can be deleted
+      if [[ ! -f "$item" ]]; then
+        item="$(active_tab)"
+        [[ "$item" != all ]] && is_empty_dir "$item" || return 0
+      fi
       write_state delete "$item"
       ask_name_actions "$item" ;;
 
     delete:enter)
-      if [[ ! -f "$state_file" ]]; then search_actions; return 0; fi
-      if [[ "$query" != "$(template_name "$state_file")" ]]; then
+      if [[ ! -e "$state_file" ]]; then search_actions; return 0; fi
+      delete_target "$state_file"
+      if [[ "$query" != "$delete_name" ]]; then
         ask_name_actions "$state_file" "That isn't the name."
         : >"$FZP_STATE.error"
         return 0
       fi
-      rm -- "$state_file"
-      delete_folder_prompt "${state_file%%/*}" || search_actions
-      printf '+%s' "$(reload_actions)" ;;
-
-    folder:enter)
-      [[ "$query" == [yY] && -d "$state_file" ]] && rmdir -- "$state_file"
+      if [[ -d "$state_file" ]]; then rmdir -- "$state_file" 2>/dev/null || true; else rm -- "$state_file"; fi
       search_actions
       printf '+%s' "$(reload_actions)" ;;
 
-    delete:esc | folder:esc) search_actions ;;
+    delete:esc) search_actions ;;
     # Typing again after a wrong name: the error goes away
     delete:change)
       [[ -n "$query" && -f "$FZP_STATE.error" ]] || return 0
       rm -f "$FZP_STATE.error"
-      fzf_action change-header "Type $(template_name "$state_file") to delete." ;;
+      delete_target "$state_file"
+      fzf_action change-header "Type $delete_name to delete." ;;
     # Other keys do nothing while confirming
     *) ;;
   esac
-}
-
-# When folder $1 is completely empty, prints the actions that ask whether to delete it too; fails otherwise
-delete_folder_prompt() {
-  [[ -d "$1" && -z "$(find "$1" -mindepth 1 -print -quit)" ]] || return 1
-  write_state folder "$1"
-  printf 'clear-query+%s+%s' "$(fzf_action change-input-label $' \e[1;31m'"delete folder - $1"$'\e[0m ')" \
-    "$(fzf_action change-header "It's empty now. Type y to delete it too.")"
 }
 
 # Opens template $1 in the user's editor; fzp's picker comes back when it closes

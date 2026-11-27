@@ -22,7 +22,7 @@ In the picker:
 enter            copy the template
 tab / shift-tab  switch category
 ctrl-e           edit the template in your editor ($VISUAL, $EDITOR, or nano)
-ctrl-x           delete the template (type its name to confirm)
+ctrl-x           delete the template (type its name to confirm); on an empty category's tab, delete the category
 esc              quit
 ```
 
