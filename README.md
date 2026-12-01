@@ -8,7 +8,8 @@ The basic philosophy is to keep them in temporal files, and delete them whenever
 Find with fuzzy search in order to dave it into the clipboard.
 
 ```
-fzp              pick a template and copy it
+fzp -k           keep open after copying
+fzp -k   same, but the picker stays open after copying
 fzp add          save a new template into a category
 fzp config       show the settings, change the templates folder
 fzp uninstall    remove fzp
@@ -19,7 +20,7 @@ fzp --version    show the version (also -V)
 In the picker:
 
 ```
-enter            copy the template
+enter            copy the template (with fzp -k the picker stays open and says "copied" under the search line; esc quits)
 tab / shift-tab  switch category
 ctrl-e           edit the template in your editor ($VISUAL, $EDITOR, or nano)
 ctrl-x           delete the template (type its name to confirm); on an empty category's tab, delete the category

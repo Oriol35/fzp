@@ -668,6 +668,22 @@ test_key_search_mode() {
   assert_eq abort "$(press esc a/x.md)" esc
 }
 
+test_keep_open_copies_and_stays() {
+  make_templates a/x.md
+  local out
+  out="$(FZP_KEEP=1 press enter a/x.md)"
+  assert_contains "$out" "change-header("$'\e[32m'"Copied a/x"$'\e[0m'"  "
+  assert_not_contains "$out" accept
+  assert_eq body "$(<"$HOME/clipboard")" clipboard
+  assert_eq "" "$(FZP_KEEP=1 press enter "")" "nothing highlighted"
+  # The hints come back when the cursor moves or the query changes
+  assert_contains "$(FZP_KEEP=1 press focus a/x.md)" "change-header(↵ copy"
+  assert_eq "" "$(FZP_KEEP=1 press focus a/x.md)" "only once"
+  stub fzf 'printf "%s\n" "$@" >"$HOME/fzf-args"; exit 130'
+  "$root/bin/fzp" -k </dev/null
+  assert_contains "$(<"$HOME/fzf-args")" "_key focus {1} {q})"
+}
+
 test_delete_asks_in_the_search_line() {
   make_templates a/x.md a/y.md
   local out

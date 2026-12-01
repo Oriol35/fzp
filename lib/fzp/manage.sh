@@ -32,7 +32,7 @@ read_state() {
 
 write_state() {
   printf '%s\n%s\n' "$1" "${2:-}" >"$FZP_STATE"
-  rm -f "$FZP_STATE.error"
+  rm -f "$FZP_STATE.error" "$FZP_STATE.copied"
 }
 
 # The actions that reload the list and the category tabs after a change
@@ -80,7 +80,21 @@ key_main() {
   local key="$1" item="${2:-}" query="${3:-}" state_mode state_file editor delete_name delete_label
   read_state
   case "$state_mode:$key" in
-    search:enter) printf accept ;;
+    search:enter)
+      if [[ -z "${FZP_KEEP:-}" ]]; then printf accept; return 0; fi
+      # -k: copy here and stay in the picker, saying so in the header
+      [[ -f "$item" ]] || return 0
+      if copy_template "$item" 2>/dev/null; then
+        : >"$FZP_STATE.copied"
+        fzf_action change-header $'\e[32m'"Copied ${item%/*}/$(template_name "$item")"$'\e[0m  '"$(picker_hints)"
+      else
+        fzf_action change-header $'\e[31mCopy failed: no clipboard tool.\e[0m  '"$(picker_hints)"
+      fi ;;
+    # The "copied" message goes away when the cursor moves or the query changes
+    search:focus | search:change)
+      [[ -f "$FZP_STATE.copied" ]] || return 0
+      rm -f "$FZP_STATE.copied"
+      fzf_action change-header "$(picker_hints)" ;;
     search:esc) printf abort ;;
     search:tab | search:btab)
       cycle "$([[ "$key" == tab ]] && echo 1 || echo -1)"

@@ -38,6 +38,7 @@ usage() {
 FuzzyPaste: copy long text you paste often (prompts, commands, replies) to the clipboard.
 
   fzp              pick a template and copy it
+  fzp -k           keep open after copying
   fzp add          save a new template into a category
   fzp config       show the settings, change the templates folder
   fzp uninstall    remove fzp
@@ -64,13 +65,14 @@ else
   done
 fi
 case "${1:-}" in
-  "" | add)
+  "" | -k | add)
     command -v "$fzp_fzf" >/dev/null ||
       { echo "fzp: fzf isn't installed. Run the fzp installer again: it can set one up." >&2; exit 1; } ;;
 esac
 
 case "${1:-}" in
   "") pick_main ;;
+  -k) export FZP_KEEP=1; pick_main ;;
   add) add_main ;;
   config) config_main ;;
   uninstall) uninstall_main ;;

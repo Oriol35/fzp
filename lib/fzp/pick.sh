@@ -67,7 +67,7 @@ cycle() {
 copy_template() { template_body "$1" | copy_to_clipboard; }
 
 pick_main() {
-  local entries key keys=() label choice file status=0 fzp_tmp
+  local entries key keys=() label choice file status=0 fzp_tmp keep_reset=""
   enter_templates_dir
   export FZP_TAB FZP_STATE
   # One private folder (mode 700) for the files fzf's callbacks share, so nobody else can plant a link where
@@ -86,6 +86,9 @@ pick_main() {
   for key in enter esc tab btab ctrl-e ctrl-x; do
     keys+=(--bind "$key:transform($FZP_SELF _key $key {1} {q})")
   done
+  # With -k the header says what was copied (like the wrong-name message), until the cursor moves or the
+  # query changes; fzp _key then puts the hints back
+  [[ -n "${FZP_KEEP:-}" ]] && keep_reset="+transform([[ ! -e \"\$FZP_STATE.copied\" ]] || $FZP_SELF _key focus {1} {q})"
   label='transform-preview-label:f={1}; n=${f##*/}; echo " ${f%/*}/${n%.*} "'
 
   # Top to bottom: category tabs, list, search input, key hints
@@ -93,8 +96,8 @@ pick_main() {
     --list-label=' FuzzyPaste ' --input-label=' search ' --footer-label=' categories ' \
     --footer="$(tabs)" --header="$(picker_hints)" \
     --preview="$FZP_SELF _preview {1} {q}" \
-    --bind "focus:$label" --bind "result:$label" \
-    --bind "change:refresh-preview+transform([[ ! -e \"\$FZP_STATE.error\" ]] || $FZP_SELF _key change {1} {q})" \
+    --bind "focus:$label$keep_reset" --bind "result:$label" \
+    --bind "change:refresh-preview$keep_reset+transform([[ ! -e \"\$FZP_STATE.error\" ]] || $FZP_SELF _key change {1} {q})" \
     "${keys[@]}" \
     <<<"$entries")" || status=$?
   case "$status" in
