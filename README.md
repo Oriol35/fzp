@@ -5,7 +5,7 @@ commands, repeated queries and templates. Each one of them is a plain text file 
 
 The basic philosophy is to keep them in temporal files, and delete them whenever you like.
 
-Find with fuzzy search in order to dave it into the clipboard.
+Find with fuzzy search in order to save it into the clipboard.
 
 ```
 fzp              pick a template and copy it
