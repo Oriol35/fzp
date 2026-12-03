@@ -3,7 +3,7 @@
 set -euo pipefail
 
 # Set when a release is tagged; the installer reads this line
-FZP_VERSION="0.1.0"
+FZP_VERSION="0.2.0"
 
 # Where the libraries are, and how fzf calls back into this script (tabs, list reloads, preview). The picker
 # exports both, so each callback skips the realpath calls.
