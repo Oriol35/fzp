@@ -175,6 +175,15 @@ test_write_config_roundtrip() {
   assert_eq 0 "${#config_problems[@]}" problems
 }
 
+test_write_config_nano_example_only_when_new() {
+  load_fzp
+  load_config
+  write_config "$HOME/t"
+  assert_contains "$(<"$config_file")" '# editor = nano'
+  write_config "$HOME/u"
+  assert_not_contains "$(<"$config_file")" '# editor = nano'
+}
+
 test_ask_default_without_terminal() {
   load_fzp
   local status=0
@@ -836,6 +845,25 @@ test_edit_key_opens_editor() {
   make_templates a/x.md
   stub_editor
   assert_contains "$(VISUAL=myed press ctrl-e a/x.md)" "execute($root/bin/fzp _edit a/x.md)"
+}
+
+test_edit_uses_config_editor_first() {
+  make_templates a/x.md
+  stub_editor
+  mkdir -p "$HOME/.config/fzp"
+  printf 'editor = myed --flag\n' >"$HOME/.config/fzp/config"
+  VISUAL=nope "$root/bin/fzp" _edit a/x.md </dev/null >/dev/null
+  assert_eq $'--flag\na/x.md' "$(<"$HOME/args")" "editor arguments"
+  # fzp config keeps the setting
+  load_fzp
+  load_config
+  write_config "$HOME/t"
+  assert_contains "$(<"$HOME/.config/fzp/config")" "editor = myed --flag"
+}
+
+test_no_editor_set() {
+  make_templates a/x.md
+  assert_contains "$(press ctrl-e a/x.md)" "No editor is set"
 }
 
 test_edit_missing_editor() {

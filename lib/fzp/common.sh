@@ -46,6 +46,7 @@ load_config() {
   local line key value n=0 where
   config_file="${XDG_CONFIG_HOME:-$HOME/.config}/fzp/config"
   templates_dir="$default_templates_dir"
+  fzp_editor=""
   config_problems=()
   [[ -f "$config_file" ]] || return 0
   where="$(shorten_home "$config_file")"
@@ -63,6 +64,7 @@ load_config() {
         else
           config_problems+=("\"templates_dir\" is empty in $where (line $n), so the default folder is used")
         fi ;;
+      editor) fzp_editor="$value" ;;
       *) config_problems+=("ignoring unknown setting \"$key\" in $where (line $n)") ;;
     esac
   done <"$config_file"
@@ -78,10 +80,20 @@ warn_config() {
 
 # Writes the config file (load_config sets where) with $1 as the templates folder
 write_config() {
+  local new=n
+  [[ -f "$config_file" ]] || new=y
   mkdir -p "$(dirname "$config_file")"
   printf '%s\n' '# FuzzyPaste settings: one "key = value" per line, no quotes needed.' '' \
     '# Folder holding the templates; each subfolder is a category' \
     "templates_dir = $(shorten_home "$1")" >"$config_file"
+  printf '%s\n' '' '# Editor for ctrl-e and "fzp add" (default: $VISUAL, then $EDITOR)' >>"$config_file"
+  if [[ -n "$fzp_editor" ]]; then
+    echo "editor = $fzp_editor" >>"$config_file"
+  else
+    echo '# editor = code --wait' >>"$config_file"
+    # A first config file shows a terminal editor too
+    [[ "$new" == n ]] || echo '# editor = nano' >>"$config_file"
+  fi
 }
 
 # Yes/no question; $2 is the answer Enter gives (y or n). Returns 0 for yes, 1 for no and 2 when the user
@@ -178,12 +190,21 @@ template_description() {
 # after it, byte for byte (a line holding only a Windows line ending counts as blank)
 template_body() { tail -n +2 "$1" | sed $'/[^\r]/,$!d'; }
 
-# The editor to open templates with, as VISUAL or EDITOR give it (it may carry options, like "code --wait");
-# fails when its command isn't installed
+# The editor to open templates with: the "editor" setting of the config file, else VISUAL, else EDITOR (it
+# may carry options, like "code --wait"). Prints it; fails when none is set or its command isn't installed.
 editor_command() {
-  local editor="${VISUAL:-${EDITOR:-nano}}"
+  local editor="${fzp_editor:-${VISUAL:-${EDITOR:-}}}"
   printf '%s' "$editor"
-  command -v "${editor%% *}" >/dev/null
+  [[ -n "$editor" ]] && command -v "${editor%% *}" >/dev/null
+}
+
+# What to tell the user when editor_command $1 failed
+editor_problem() {
+  if [[ -z "$1" ]]; then
+    echo 'No editor is set. Add "editor = ..." to the fzp config, or set VISUAL or EDITOR.'
+  else
+    echo "The editor \"$1\" wasn't found. Fix \"editor\" in the fzp config, VISUAL or EDITOR."
+  fi
 }
 
 # For fzp add, which mixes fzf screens with plain terminal prompts: take over the whole terminal

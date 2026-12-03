@@ -54,11 +54,11 @@ EOF
 # file again for each key
 fzp_fzf=fzf
 if [[ "${1:-}" == _* ]]; then
-  if [[ -n "${FZP_TPL_ROOT:-}" ]]; then templates_dir="$FZP_TPL_ROOT"; else load_config; fi
+  if [[ -n "${FZP_TPL_ROOT:-}" ]]; then templates_dir="$FZP_TPL_ROOT" fzp_editor="${FZP_EDITOR:-}"; else load_config; fi
 else
   load_config
   warn_config
-  export FZP_TPL_ROOT="$templates_dir" FZP_AWK="$fzp_awk"
+  export FZP_TPL_ROOT="$templates_dir" FZP_AWK="$fzp_awk" FZP_EDITOR="$fzp_editor"
   # The fzf the installer downloaded when the system's was missing or too old, else the system's
   for f in "$FZP_LIB/fzf" "$install_lib/fzf"; do
     [[ -x "$f" ]] && { fzp_fzf="$f"; break; }

@@ -148,8 +148,8 @@ add_main() {
       drop_leading_blank_lines "$text"
       [[ -s "$text" ]] || add_fail "The clipboard is empty or doesn't hold text." ;;
     editor)
-      editor="$(editor_command)" || add_fail "The editor \"$editor\" wasn't found. Set VISUAL or EDITOR."
-      # The editor gets the normal screen; unquoted on purpose, so VISUAL="code --wait" works
+      editor="$(editor_command)" || add_fail "$(editor_problem "$editor")"
+      # The editor gets the normal screen; unquoted on purpose, so an editor like "code --wait" works
       leave_screen
       $editor "$text" || add_fail "The editor ($editor) exited with an error."
       enter_screen ;;

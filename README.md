@@ -22,7 +22,7 @@ In the picker:
 ```
 enter            copy the template (with fzp -k the picker stays open and says "copied" under the search line; esc quits)
 tab / shift-tab  switch category
-ctrl-e           edit the template in your editor ($VISUAL, $EDITOR, or nano)
+ctrl-e           edit the template in your editor (`editor` in the config, else $VISUAL, else $EDITOR)
 ctrl-x           delete the template (type its name to confirm); on an empty category's tab, delete the category
 esc              quit
 ```
@@ -116,6 +116,9 @@ The config file holds one `key = value` per line, and comments on lines of their
 ```
 # Folder holding the templates; each subdirectory after that represents a category
 templates_dir = ~/.local/share/fzp
+
+# Editor for ctrl-e and "fzp add"; optional, default: $VISUAL, then $EDITOR
+editor = code --wait
 ```
 
 `fzp help` always shows both locations.

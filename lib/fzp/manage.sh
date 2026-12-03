@@ -102,7 +102,7 @@ key_main() {
     search:ctrl-e)
       [[ -f "$item" ]] || return 0
       if ! editor="$(editor_command)"; then
-        fzf_action change-header $'\e[31m'"The editor \"$editor\" wasn't found. Set VISUAL or EDITOR."$'\e[0m'
+        fzf_action change-header $'\e[31m'"$(editor_problem "$editor")"$'\e[0m'
         return 0
       fi
       printf '%s+%s+refresh-preview' "$(fzf_action execute "$FZP_SELF _edit $(printf '%q' "$item")")" \
@@ -145,6 +145,6 @@ edit_main() {
   local file="$1" editor
   [[ -f "$file" ]] || return 0
   editor="$(editor_command)" || return 0
-  # Unquoted on purpose, so VISUAL="code --wait" works
+  # Unquoted on purpose, so an editor like "code --wait" works
   $editor "$file" || true
 }
