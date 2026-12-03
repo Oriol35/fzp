@@ -200,7 +200,7 @@ add_main() {
   category=""
   typed=""
   while [[ -z "$category" ]]; do
-    category="$(categories | choose --list-label=' Category ' --query="$typed" \
+    category="$(categories | choose --list-label=' Choose category ' --query="$typed" \
       --input-label=' type to filter, or type a new name ' --bind 'alt-enter:print-query' \
       --header="$(hints '↵ choose  ·  alt-↵ use exactly what I typed  ·  esc cancel')")" || add_stopped $?
     warning=""

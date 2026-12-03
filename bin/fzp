@@ -35,8 +35,6 @@ usage() {
   [[ -f "$config_file" ]] || config_state=" (not created yet)"
   [[ -d "$templates_dir" ]] && templates_state="$(plural "$(count_templates "$templates_dir")" template)"
   cat <<EOF
-FuzzyPaste: copy long text you paste often (prompts, commands, replies) to the clipboard.
-
   fzp              pick a template and copy it
   fzp -k           keep open after copying
   fzp add          save a new template into a category
