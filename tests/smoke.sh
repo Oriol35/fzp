@@ -690,7 +690,8 @@ test_keep_open_copies_and_stays() {
   assert_eq "" "$(FZP_KEEP=1 press focus a/x.md)" "only once"
   stub fzf 'printf "%s\n" "$@" >"$HOME/fzf-args"; exit 130'
   "$root/bin/fzp" -k </dev/null
-  assert_contains "$(<"$HOME/fzf-args")" "_key focus {1} {q})"
+  # Before the label action, which would otherwise swallow it
+  assert_contains "$(<"$HOME/fzf-args")" "focus:transform([[ ! -e \"\$FZP_STATE.copied\" ]] || $root/bin/fzp _key focus {1} {q})+transform-preview-label:"
 }
 
 test_delete_asks_in_the_search_line() {

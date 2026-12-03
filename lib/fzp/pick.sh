@@ -88,7 +88,8 @@ pick_main() {
   done
   # With -k the header says what was copied (like the wrong-name message), until the cursor moves or the
   # query changes; fzp _key then puts the hints back
-  [[ -n "${FZP_KEEP:-}" ]] && keep_reset="+transform([[ ! -e \"\$FZP_STATE.copied\" ]] || $FZP_SELF _key focus {1} {q})"
+  [[ -n "${FZP_KEEP:-}" ]] && keep_reset="transform([[ ! -e \"\$FZP_STATE.copied\" ]] || $FZP_SELF _key focus {1} {q})+"
+  # keep_reset goes before $label, whose "action:argument" form takes everything after it
   label='transform-preview-label:f={1}; n=${f##*/}; echo " ${f%/*}/${n%.*} "'
 
   # Top to bottom: category tabs, list, search input, key hints
@@ -96,8 +97,8 @@ pick_main() {
     --list-label=' FuzzyPaste ' --input-label=' search ' --footer-label=' categories ' \
     --footer="$(tabs)" --header="$(picker_hints)" \
     --preview="$FZP_SELF _preview {1} {q}" \
-    --bind "focus:$label$keep_reset" --bind "result:$label" \
-    --bind "change:refresh-preview$keep_reset+transform([[ ! -e \"\$FZP_STATE.error\" ]] || $FZP_SELF _key change {1} {q})" \
+    --bind "focus:$keep_reset$label" --bind "result:$label" \
+    --bind "change:refresh-preview+${keep_reset}transform([[ ! -e \"\$FZP_STATE.error\" ]] || $FZP_SELF _key change {1} {q})" \
     "${keys[@]}" \
     <<<"$entries")" || status=$?
   case "$status" in
