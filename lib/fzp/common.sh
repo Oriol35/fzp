@@ -171,15 +171,38 @@ template_name() {
 # A leading "#", "##"... and the spaces after it aren't part of a description
 strip_hashes() { sed 's/^#\+ *//'; }
 
-# A template's description: its first line, without the leading "#"s or a Windows line ending.
+# How a one-line comment looks in file $1, going by its extension ("#" when it has none or it isn't listed).
+# Sets mark_open and mark_close (empty unless the comment has to be closed).
+comment_marks() {
+  local ext=""
+  [[ "${1##*/}" == *.* ]] && ext="${1##*.}"
+  mark_close=""
+  case "${ext,,}" in
+    sql | lua | hs) mark_open="--" ;;
+    js | jsx | ts | tsx | c | h | cpp | hpp | cs | java | go | rs | kt | swift | php | scss) mark_open="//" ;;
+    html | htm | xml | svg) mark_open="<!--" mark_close="-->" ;;
+    css) mark_open="/*" mark_close="*/" ;;
+    ini | el | lisp | clj) mark_open=";" ;;
+    *) mark_open="#" ;;
+  esac
+}
+
+# A template's description: its first line, without a Windows line ending or the comment marks of its file
+# type (leading "#"s are dropped in any file).
 # description_of sets REPLY, with no process started (list reads one per template).
 description_of() {
   REPLY=""
   IFS= read -r REPLY <"$1" || [[ -n "$REPLY" ]] || true
   REPLY="${REPLY%$'\r'}"
-  [[ "$REPLY" == '#'* ]] || return 0
-  while [[ "$REPLY" == '#'* ]]; do REPLY="${REPLY#\#}"; done
+  local mark_open mark_close
+  comment_marks "$1"
+  [[ "$REPLY" == "$mark_open"* ]] || mark_open="#" mark_close=""
+  [[ "$REPLY" == "$mark_open"* ]] || return 0
+  while [[ "$REPLY" == "$mark_open"* ]]; do REPLY="${REPLY#"$mark_open"}"; done
   REPLY="${REPLY#"${REPLY%%[! ]*}"}"
+  [[ -n "$mark_close" && "$REPLY" == *"$mark_close" ]] || return 0
+  REPLY="${REPLY%"$mark_close"}"
+  REPLY="${REPLY%"${REPLY##*[! ]}"}"
 }
 template_description() {
   description_of "$1"
@@ -252,14 +275,15 @@ fzf_ui() {
 fzp_awk="${FZP_AWK:-$(command -v gawk || echo awk)}"
 
 # The preview, in one awk pass (it runs on every cursor move, so each extra process is felt): a blank top
-# margin, the description (the first line, without leading "#"s or a Windows line ending) in bold cyan, a
+# margin, the description (the first line, as description_of reads it) in bold cyan, a
 # blank line, then the body (see template_body), all wrapped at spaces to the preview width keeping each
 # line's indentation. Every case-insensitive occurrence of the words of the fzf query ($2, optional) is
 # marked in bold underlined magenta; negated (!word) and | terms are skipped.
 render_preview() {
-  local width=$(( ${FZF_PREVIEW_COLUMNS:-80} - 1 ))
+  local width=$(( ${FZF_PREVIEW_COLUMNS:-80} - 1 )) mark_open mark_close
+  comment_marks "$1"
   # The query goes through the environment, as awk -v would treat backslashes in it as escapes
-  q="${2:-}" "$fzp_awk" -v w="$width" '
+  q="${2:-}" "$fzp_awk" -v w="$width" -v mo="$mark_open" -v mc="$mark_close" '
     function hl(s, base,   out) {
       if (re == "") return s
       out = ""
@@ -298,7 +322,19 @@ render_preview() {
       }
       print ""
     }
-    NR == 1 { s = $0; sub(/\r$/, "", s); sub(/^#+ */, "", s); wrap(s, 1); next }
+    NR == 1 {
+      s = $0; sub(/\r$/, "", s)
+      m = mo; c = mc
+      if (index(s, m) != 1) { m = "#"; c = "" }
+      if (index(s, m) == 1) {
+        while (index(s, m) == 1) s = substr(s, length(m) + 1)
+        sub(/^ +/, "", s)
+        if (c != "" && length(s) >= length(c) && substr(s, length(s) - length(c) + 1) == c) {
+          s = substr(s, 1, length(s) - length(c)); sub(/ +$/, "", s)
+        }
+      }
+      wrap(s, 1); next
+    }
     NR == 2 { print "" }
     { if (!body) { if ($0 !~ /[^\r]/) next; body = 1 }; wrap($0, 0) }
     END { if (NR < 2) print "" }

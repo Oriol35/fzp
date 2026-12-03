@@ -1,5 +1,6 @@
 # `fzp add`: save a new template into a category. Steps: text → description → category → file
-# name, with a checklist of steps on top. Line 1 of the saved file is the description; the text is
+# name, with a checklist of steps on top. Line 1 of the saved file is the description, as a comment of the
+# file's type; the text is
 # saved exactly as given, apart from blank lines at its start.
 
 # Accented letters become plain ones (Traducció → traduccio); anything else not a-z/0-9 becomes "-".
@@ -39,6 +40,19 @@ name_taken() {
     [[ -f "$f" && "$(template_name "$f")" == "$2" ]] && { printf '%s\n' "$f"; return 0; }
   done
   return 1
+}
+
+# Prints what line $1 says when it's a one-line comment of any common kind; fails when it isn't one
+comment_text() {
+  local s
+  case "$1" in
+    "# "*) s="$(strip_hashes <<<"$1")" ;;
+    "// "?* | "-- "?* | "; "?*) s="${1#* }" ;;
+    "<!-- "?*" -->") s="${1#<!-- }"; s="${s% -->}" ;;
+    "/* "?*" */") s="${1#/\* }"; s="${s% \*/}" ;;
+    *) return 1 ;;
+  esac
+  printf '%s' "$s"
 }
 
 # Both leave the full screen first, so the message stays visible in the terminal
@@ -167,16 +181,15 @@ add_main() {
   values[0]="$text_source ($lines line$( (( lines == 1 )) || echo s))"
   current=1
 
-  # 2. Description (first line of the file). A "# " first line is offered as the default.
+  # 2. Description (first line of the file). A first line that is a one-line comment is offered as the default.
   first_line="$(head -n1 "$text")"
   prefill=""
   cp "$text" "$body"
-  if [[ "$first_line" == "# "* ]]; then
-    prefill="$(strip_hashes <<<"${first_line%$'\r'}")"
+  if prefill="$(comment_text "${first_line%$'\r'}")"; then
     tail -n +2 "$text" >"$body"
     drop_leading_blank_lines "$body"
   fi
-  [[ -s "$body" ]] || add_fail "The text is only a \"# \" title line, with nothing below it to copy."
+  [[ -s "$body" ]] || add_fail "The text is only a title comment, with nothing below it to copy."
   # A plain terminal prompt, so long descriptions wrap over several lines
   banner
   printf '\e[2m The text starts with:\e[0m\n'
@@ -251,7 +264,9 @@ add_main() {
 
   mkdir -p "$category"
   [[ -n "$replace" ]] && rm -f -- "$replace"
-  cp "$preview" "$path"
+  # The description becomes a comment of the chosen type; the file's name decides which
+  comment_marks "$path"
+  { printf '%s %s%s\n\n' "$mark_open" "$desc" "${mark_close:+ $mark_close}"; cat "$body"; } >"$path"
   leave_screen
   printf '\n\e[1;36m FuzzyPaste · template saved\e[0m\n'
   steps

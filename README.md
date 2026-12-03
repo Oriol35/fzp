@@ -91,6 +91,8 @@ Any plain-text extension works: `.md`, `.txt`, `.sh`, `.sql`…
 
 ### The first line of a template will always be the file description. Everything after that gets copypasted, in plain text format:
 
+The description is written as a comment of the file's type, going by its extension: `--` for sql, lua and hs; `//` for js, ts, C-like, go, rust, java and php; `<!-- -->` for html and xml; `/* */` for css; `;` for ini and lisp; `#` for everything else. A `#` description is read in any file.
+
 ```
 # Email cordial salute for university ^-^
 

@@ -184,6 +184,21 @@ test_write_config_nano_example_only_when_new() {
   assert_not_contains "$(<"$config_file")" '# editor = nano'
 }
 
+test_description_follows_the_file_type() {
+  load_fzp
+  local spec out
+  for spec in 'a.md|# Hi there' 'a.sql|-- Hi there' 'a.JS|// Hi there' 'a.html|<!-- Hi there -->' \
+    'a.css|/* Hi there */' 'a.ini|; Hi there' 'a.sql|# Hi there' 'noext|# Hi there' 'a.md|Hi there'; do
+    printf '%s\r\n\nbody\n' "${spec#*|}" >"${spec%%|*}"
+    assert_eq "Hi there" "$(template_description "${spec%%|*}")" "list: $spec"
+    out="$(render_preview "${spec%%|*}" | sed -n 2p)"
+    assert_eq $'\e[1;36mHi there\e[0m' "$out" "preview: $spec"
+  done
+  # A mark of another file type is part of the description
+  printf -- '-- verbose\nbody\n' >a.sh
+  assert_eq "-- verbose" "$(template_description a.sh)"
+}
+
 test_ask_default_without_terminal() {
   load_fzp
   local status=0
