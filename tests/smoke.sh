@@ -107,7 +107,7 @@ test_completion() {
   assert_eq uninstall "${COMPREPLY[*]}"
   COMP_WORDS=(fzp -) COMP_CWORD=1
   _fzp
-  assert_eq "-h --help -V --version" "${COMPREPLY[*]}"
+  assert_eq "-k -h --help -V --version" "${COMPREPLY[*]}"
 }
 
 # ---------------------------------------------------------------------------------------------------------------

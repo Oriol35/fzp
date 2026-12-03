@@ -7,7 +7,7 @@ _fzp() {
   # Only the first word after fzp is a command; none of them take arguments
   (( COMP_CWORD == 1 )) || return 0
   if [[ "$cur" == -* ]]; then
-    COMPREPLY=($(compgen -W "-h --help -V --version" -- "$cur"))
+    COMPREPLY=($(compgen -W "-k -h --help -V --version" -- "$cur"))
   else
     COMPREPLY=($(compgen -W "add config uninstall help" -- "$cur"))
   fi
