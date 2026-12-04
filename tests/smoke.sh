@@ -725,6 +725,18 @@ test_keep_open_copies_and_stays() {
   assert_contains "$(<"$HOME/fzf-args")" "focus:transform([[ ! -e \"\$FZP_STATE.copied\" ]] || $root/bin/fzp _key focus {1} {q})+transform-preview-label:"
 }
 
+# A clipboard tool that's there but fails isn't reported as a missing one
+test_keep_open_copy_failure() {
+  make_templates a/x.md
+  stub wl-copy 'exit 1'
+  stub clip.exe 'exit 1'
+  export WAYLAND_DISPLAY=w
+  local out
+  out="$(FZP_KEEP=1 press enter a/x.md)"
+  assert_contains "$out" "Copy failed."
+  assert_not_contains "$out" "no clipboard tool"
+}
+
 test_delete_asks_in_the_search_line() {
   make_templates a/x.md a/y.md
   local out

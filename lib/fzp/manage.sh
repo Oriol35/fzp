@@ -87,6 +87,8 @@ key_main() {
       if copy_template "$item" 2>/dev/null; then
         : >"$FZP_STATE.copied"
         fzf_action change-header $'\e[32m'"Copied ${item%/*}/$(template_name "$item")"$'\e[0m  '"$(picker_hints)"
+      elif clipboard_tool >/dev/null; then
+        fzf_action change-header $'\e[31mCopy failed.\e[0m  '"$(picker_hints)"
       else
         fzf_action change-header $'\e[31mCopy failed: no clipboard tool.\e[0m  '"$(picker_hints)"
       fi ;;
