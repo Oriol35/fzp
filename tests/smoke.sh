@@ -312,6 +312,22 @@ test_clipboard_wsl_without_windows_path() {
   printf 'x' | iconv -f UTF-8 -t UTF-16LE | cmp - "$HOME/clipboard"
 }
 
+# xclip, and wl-copy before 2.1, leave a process running to serve the clipboard. If it keeps stdout, whoever
+# reads fzp's output (fzf, with -k) waits for it and the picker freezes.
+test_clipboard_tool_left_running_does_not_hold_output() {
+  local t
+  for t in wl-copy xclip xsel; do
+    stub "$t" 'cat >/dev/null; sleep 5 &'
+  done
+  load_fzp
+  for t in wl-copy xclip xsel; do
+    clipboard_tool() { echo "$t"; }
+    SECONDS=0
+    printf x | copy_to_clipboard | cat
+    (( SECONDS < 3 )) || flunk "$t: copying waited for the process it left running"
+  done
+}
+
 test_clipboard_none() {
   rm "$HOME/stubs/wl-copy" "$HOME/stubs/clip.exe"
   export WAYLAND_DISPLAY=w WSL_DISTRO_NAME=Test PATH="$HOME/stubs"

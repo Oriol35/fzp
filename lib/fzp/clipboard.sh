@@ -48,9 +48,10 @@ copy_to_clipboard() {
   case "$tool" in
     # clip.exe reads UTF-16, and would turn accented letters into garbage otherwise
     *clip.exe) iconv -f UTF-8 -t UTF-16LE | "$tool" ;;
-    wl-copy) wl-copy ;;
-    xclip) xclip -selection clipboard ;;
-    xsel) xsel --clipboard --input ;;
+    # These can leave a process running to serve the clipboard, which mustn't keep fzp's output open
+    wl-copy) wl-copy >/dev/null ;;
+    xclip) xclip -selection clipboard >/dev/null ;;
+    xsel) xsel --clipboard --input >/dev/null ;;
   esac
 }
 
