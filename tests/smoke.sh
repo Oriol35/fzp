@@ -573,6 +573,13 @@ test_uninstall_leaves_other_fzp() {
   assert_file "$HOME/.local/bin/fzp"
 }
 
+# A templates folder that holds the home folder (set by hand to a parent of it) is never offered for deletion
+test_uninstall_never_offers_a_folder_above_home() {
+  make_fake_install
+  write_raw_config "templates_dir = ${HOME%/*}"
+  assert_not_contains "$("$root/bin/fzp" uninstall </dev/null)" "Delete your templates folder"
+}
+
 # ---------------------------------------------------------------------------------------------------------------
 # Installer
 

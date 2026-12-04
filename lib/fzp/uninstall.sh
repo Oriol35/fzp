@@ -49,7 +49,8 @@ uninstall_main() {
     (( status != 2 )) || { config_nothing; return; }
     (( status == 0 )) && remove_config=y
   fi
-  if [[ -d "$templates_dir" && "$templates_dir" != / && "$templates_dir" != "$HOME" ]]; then
+  # Never a folder holding the home folder (a templates_dir set by hand to ~ or above it)
+  if [[ -d "$templates_dir" && "$(realpath -m -- "$HOME")/" != "$(realpath -m -- "$templates_dir")/"* ]]; then
     status=0
     ask "Delete your templates folder $(shorten_home "$templates_dir") ($(plural "$count" template))?" n || status=$?
     (( status != 2 )) || { config_nothing; return; }
