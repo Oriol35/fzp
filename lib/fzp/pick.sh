@@ -83,40 +83,77 @@ tabs() {
 # One row can be painted, going by the picker's state (see manage.sh): the template being deleted has its
 # category and name in red, and its name on a red background for a moment after a wrong name; the one just
 # copied with -k is green.
+# The rows are built in one awk pass (the picker redraws the list after each copy, tab switch and delete): it
+# reads each template's description the way description_of does, and names them the way name_of does.
 list() {
-  local active f files=() names=() name width=0 cat_width=0 pad category i state_mode state_file
-  local paint_file="" paint_cat=$'\e[36m' paint_name="" paint_desc=$'\e[2m' cat_colour
+  local active f files=() kept=() state_mode state_file
+  local paint_file="" paint_cat=$'\e[36m' paint_name="" paint_desc=$'\e[2m'
   active="$(active_tab)"
   read_state
   if [[ "$state_mode" == delete ]]; then
     paint_file="$state_file" paint_cat=$'\e[31m' paint_name=$'\e[1;31m'
     [[ -f "$FZP_STATE.error" ]] && paint_name=$'\e[1;97;41m'
-  elif [[ -f "${FZP_STATE:-}.copied" ]]; then
+  elif [[ -n "${FZP_STATE:-}" && -f "$FZP_STATE.copied" ]]; then
     paint_file="$(<"$FZP_STATE.copied")" paint_cat=$'\e[32m' paint_name=$'\e[1;32m' paint_desc=$'\e[32m'
   fi
-  while IFS= read -r f; do
-    [[ "$active" == all || "$f" == "$active/"* ]] || continue
-    files+=("$f")
-    name_of "$f"
-    names+=("$REPLY")
-    (( ${#REPLY} > width )) && width=${#REPLY}
-    category="${f%%/*}"
-    (( ${#category} > cat_width )) && cat_width=${#category}
-  done < <(template_files)
-  for i in "${!files[@]}"; do
-    f="${files[i]}" name="${names[i]}"
-    printf -v pad '%*s' $(( width + 2 - ${#name} )) ''
-    pad="${pad// /$'\xe2\xa0\x80'}"
-    category="" cat_colour=$'\e[36m'
-    [[ "$f" == "$paint_file" ]] && cat_colour="$paint_cat"
-    [[ "$active" == all ]] && printf -v category '%s%-*s\e[0m' "$cat_colour" $(( cat_width + 2 )) "${f%%/*}"
-    description_of "$f"
-    if [[ "$f" != "$paint_file" ]]; then
-      printf '%s\t%s\t%s%s\t\e[2m%s\e[0m\n' "$f" "$category" "$name" "$pad" "$REPLY"
-    else
-      printf '%s\t%s\t%s%s\e[0m%s\t%s%s\e[0m\n' "$f" "$category" "$paint_name" "$name" "$pad" "$paint_desc" "$REPLY"
-    fi
-  done
+  # mapfile, not a read loop: read takes a pipe one byte at a time
+  mapfile -t files < <(template_files)
+  if [[ "$active" != all ]]; then
+    for f in "${files[@]}"; do [[ "$f" == "$active/"* ]] && kept+=("$f"); done
+    files=("${kept[@]}")
+  fi
+  (( ${#files[@]} )) || return 0
+  # "./" in front, so awk doesn't take a name like "a=b.md" for a variable to set
+  files=("${files[@]/#/./}")
+  # Values go through the environment, as awk -v would treat backslashes in them as escapes
+  all="$([[ "$active" == all ]] && echo 1)" pf="$paint_file" pc="$paint_cat" pn="$paint_name" pd="$paint_desc" \
+    "$fzp_awk" '
+    # The comment marks of a file type, as comment_marks has them
+    function marks(path,   ext) {
+      ext = path; sub(/.*\//, "", ext)
+      if (index(ext, ".")) { sub(/.*\./, "", ext); ext = tolower(ext) } else ext = ""
+      mo = "#"; mc = ""
+      if (ext ~ /^(sql|lua|hs)$/) mo = "--"
+      else if (ext ~ /^(js|jsx|ts|tsx|c|h|cpp|hpp|cs|java|go|rs|kt|swift|php|scss)$/) mo = "//"
+      else if (ext ~ /^(html|htm|xml|svg)$/) { mo = "<!--"; mc = "-->" }
+      else if (ext == "css") { mo = "/*"; mc = "*/" }
+      else if (ext ~ /^(ini|el|lisp|clj)$/) mo = ";"
+    }
+    FNR == 1 {
+      path = substr(FILENAME, 3); n++
+      s = $0; sub(/\r$/, "", s)
+      marks(path); m = mo; c = mc
+      if (index(s, m) != 1) { m = "#"; c = "" }
+      if (index(s, m) == 1) {
+        while (index(s, m) == 1) s = substr(s, length(m) + 1)
+        sub(/^ +/, "", s)
+        if (c != "" && length(s) >= length(c) && substr(s, length(s) - length(c) + 1) == c) {
+          s = substr(s, 1, length(s) - length(c)); sub(/ +$/, "", s)
+        }
+      }
+      name = path; sub(/.*\//, "", name)
+      if (index(name, ".")) sub(/\.[^.]*$/, "", name)
+      cat = path; sub(/\/.*/, "", cat)
+      paths[n] = path; names[n] = name; cats[n] = cat; descs[n] = s
+      if (length(name) > width) width = length(name)
+      if (length(cat) > cat_width) cat_width = length(cat)
+      nextfile
+    }
+    END {
+      blank = "\342\240\200"
+      for (i = 1; i <= n; i++) {
+        painted = paths[i] == ENVIRON["pf"]
+        pad = ""
+        for (j = length(names[i]); j < width + 2; j++) pad = pad blank
+        category = ""
+        if (ENVIRON["all"] != "")
+          category = sprintf("%s%-*s\033[0m", painted ? ENVIRON["pc"] : "\033[36m", cat_width + 2, cats[i])
+        if (painted)
+          printf "%s\t%s\t%s%s\033[0m%s\t%s%s\033[0m\n", paths[i], category, ENVIRON["pn"], names[i], pad, ENVIRON["pd"], descs[i]
+        else
+          printf "%s\t%s\t%s%s\t\033[2m%s\033[0m\n", paths[i], category, names[i], pad, descs[i]
+      }
+    }' "${files[@]}"
 }
 
 # Which row of the active tab's list (counting from 1) template $1 is on, as list orders them

@@ -770,6 +770,28 @@ test_keep_open_copies_and_stays() {
 # _list as fzf would call it, with the picker's state files in ~/state*
 list_rows() { FZP_STATE="$HOME/state" FZP_TAB="$HOME/tab" "$root/bin/fzp" _list </dev/null; }
 
+# The list reads descriptions the way the preview does, whatever the file type, and keeps odd file names whole
+test_list_descriptions_and_names() {
+  local d="$HOME/.local/share/fzp" out
+  mkdir -p "$d/web" "$d/my notes"
+  printf -- '-- select users\nSELECT 1;\n' >"$d/web/q.sql"
+  printf '<!-- page  -->\n<p>\n' >"$d/web/p.html"
+  printf '## Title\r\nbody\r\n' >"$d/my notes/crlf.md"
+  printf '# eq\nx\n' >"$d/web/a=b.md"
+  printf 'no newline' >"$d/web/one"
+  out="$(list_rows | sed 's/\x1b\[[0-9;]*m//g; s/\xe2\xa0\x80//g')"
+  assert_contains "$out" $'web/q.sql\tweb       \tq\tselect users'
+  assert_contains "$out" $'web/p.html\tweb       \tp\tpage'
+  assert_contains "$out" $'my notes/crlf.md\tmy notes  \tcrlf\tTitle'
+  assert_contains "$out" $'web/a=b.md\tweb       \ta=b\teq'
+  assert_contains "$out" $'web/one\tweb       \tone\tno newline'
+  # On a category's own tab there's no category column, and nothing from other categories
+  echo web >"$HOME/tab"
+  out="$(list_rows | sed 's/\x1b\[[0-9;]*m//g; s/\xe2\xa0\x80//g')"
+  assert_contains "$out" $'web/q.sql\t\tq\tselect users'
+  assert_not_contains "$out" "crlf"
+}
+
 test_list_paints_copied_row() {
   make_templates a/x.md a/y.md
   local out
