@@ -776,8 +776,9 @@ test_list_paints_copied_row() {
   FZP_KEEP=1 press enter a/x.md >/dev/null
   assert_eq a/x.md "$(<"$HOME/state.copied")" "copied path"
   out="$(list_rows)"
-  assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[30;42m'
-  assert_not_contains "$(grep '^a/y.md' <<<"$out")" $'\e[30;42m'
+  assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[1;32mx'
+  assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[32ma/x.md'
+  assert_not_contains "$(grep '^a/y.md' <<<"$out")" $'\e[32m'
   assert_contains "$(FZP_KEEP=1 press enter a/x.md)" "reload("
 }
 
@@ -788,9 +789,9 @@ test_list_paints_delete_and_error() {
   assert_contains "$out" "+wait+pos(1)"   # the row of a/x in the whole list, not fzf's row among matches
   assert_contains "$(list_rows)" $'\e[1;31mx'
   press enter a/x.md wrong >/dev/null
-  assert_contains "$(list_rows)" $'\e[30;41m'
+  assert_contains "$(list_rows)" $'\e[31ma/x.md'
   press change a/x.md w >/dev/null
-  assert_not_contains "$(list_rows)" $'\e[30;41m'
+  assert_not_contains "$(list_rows)" $'\e[31ma/x.md'
   press esc a/x.md >/dev/null
   assert_not_contains "$(list_rows)" $'\e[1;31m'
 }
