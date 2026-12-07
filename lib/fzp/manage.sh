@@ -62,7 +62,7 @@ expire_main() {
   else
     fzf_action change-header "$(picker_hints)"
   fi
-  printf '+%s' "$(repaint_actions)"
+  printf '+%s' "$(repaint_target_actions "$state_file")"
 }
 
 # The actions that redraw the list so the highlighted row shows its new colours (see list), with the cursor
@@ -79,6 +79,12 @@ repaint_actions() {
 # The actions that reload the list and the category tabs after a change
 reload_actions() {
   printf '%s+%s' "$(fzf_action reload "$FZP_SELF _list")" "$(fzf_action transform-footer "$FZP_SELF _tabs")"
+}
+
+# repaint_actions for delete target $1: an empty category has no row, so its tab in the footer is redrawn
+# instead. $2 is passed on to repaint_actions.
+repaint_target_actions() {
+  if [[ -d "$1" ]]; then fzf_action transform-footer "$FZP_SELF _tabs"; else repaint_actions "${2:-}"; fi
 }
 
 # The actions that put the picker back to searching
@@ -168,7 +174,7 @@ key_main() {
       write_state delete "$item"
       ask_name_actions "$item"
       # The search line is cleared, so the list comes back whole: the cursor goes to the template's row in it
-      printf '+%s' "$(repaint_actions "$(row_of "$item")")" ;;
+      printf '+%s' "$(repaint_target_actions "$item" "$(row_of "$item")")" ;;
 
     delete:enter)
       if [[ ! -e "$state_file" ]]; then search_actions; printf '+%s' "$(repaint_actions)"; return 0; fi
@@ -176,21 +182,21 @@ key_main() {
       if [[ "$query" != "$delete_name" ]]; then
         ask_name_actions "$state_file" "That isn't the name."
         : >"$FZP_STATE.error"
-        printf '+%s+%s' "$(repaint_actions)" "$(notice_actions)"
+        printf '+%s+%s' "$(repaint_target_actions "$state_file")" "$(notice_actions)"
         return 0
       fi
       if [[ -d "$state_file" ]]; then rmdir -- "$state_file" 2>/dev/null || true; else rm -- "$state_file"; fi
       search_actions
       printf '+%s' "$(reload_actions)" ;;
 
-    delete:esc) search_actions; printf '+%s' "$(repaint_actions)" ;;
+    delete:esc) search_actions; printf '+%s' "$(repaint_target_actions "$state_file")" ;;
     # Typing again after a wrong name: the error goes away
     delete:change)
       [[ -n "$query" && -f "$FZP_STATE.error" ]] || return 0
       rm -f "$FZP_STATE.error" "$FZP_STATE.notice"
       delete_target "$state_file"
       fzf_action change-header "Type $delete_name to delete."
-      printf '+%s' "$(repaint_actions)" ;;
+      printf '+%s' "$(repaint_target_actions "$state_file")" ;;
     # Other keys do nothing while confirming
     *) ;;
   esac

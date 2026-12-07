@@ -778,6 +778,7 @@ test_list_paints_copied_row() {
   out="$(list_rows)"
   assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[1;32mx'
   assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[32ma/x.md'
+  assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[32ma  \e[0m'   # the category column
   assert_not_contains "$(grep '^a/y.md' <<<"$out")" $'\e[32m'
   assert_contains "$(FZP_KEEP=1 press enter a/x.md)" "reload("
 }
@@ -788,10 +789,15 @@ test_list_paints_delete_and_error() {
   out="$(FZF_POS=4 press ctrl-x a/x.md)"
   assert_contains "$out" "+wait+pos(1)"   # the row of a/x in the whole list, not fzf's row among matches
   assert_contains "$(list_rows)" $'\e[1;31mx'
+  assert_contains "$(list_rows)" $'\e[31ma  \e[0m'   # the category column, red while deleting
   press enter a/x.md wrong >/dev/null
-  assert_contains "$(list_rows)" $'\e[31ma/x.md'
+  # A wrong name: only the name gets a red background; the category stays red, the description dim
+  out="$(list_rows)"
+  assert_contains "$out" $'\e[1;97;41mx'
+  assert_contains "$out" $'\e[31ma  \e[0m'
+  assert_contains "$out" $'\e[2ma/x.md'
   press change a/x.md w >/dev/null
-  assert_not_contains "$(list_rows)" $'\e[31ma/x.md'
+  assert_not_contains "$(list_rows)" $'\e[1;97;41m'
   press esc a/x.md >/dev/null
   assert_not_contains "$(list_rows)" $'\e[1;31m'
 }
@@ -959,6 +965,27 @@ test_delete_empty_category_on_its_tab() {
   assert_no_file "$(t_dir)/a"
   assert_file "$(t_dir)/b/y.md"
   assert_eq search "$(head -n1 "$HOME/state")" mode
+}
+
+# The tabs as fzf would draw them, with the picker's state
+tabs_now() { FZP_STATE="$HOME/state" FZP_TAB="$HOME/tab" "$root/bin/fzp" _tabs </dev/null; }
+
+# Deleting an empty category: its tab is red text, with a red background for a moment after a wrong name
+test_delete_empty_category_tab_colours() {
+  make_templates a/x.md b/y.md
+  rm "$(t_dir)/a/x.md"
+  echo a >"$HOME/tab"
+  local id
+  assert_contains "$(press ctrl-x '')" "transform-footer("
+  assert_contains "$(tabs_now)" $'\e[1;31m a \e[0m'
+  assert_not_contains "$(tabs_now)" $'46m a '
+  assert_contains "$(press enter '' wrong)" "transform-footer("
+  assert_contains "$(tabs_now)" $'\e[1;97;41m a \e[0m'
+  id="$(<"$HOME/state.notice")"
+  assert_contains "$(expire "$id")" "transform-footer("
+  assert_contains "$(tabs_now)" $'\e[1;31m a \e[0m'
+  assert_contains "$(press esc '')" "transform-footer("
+  assert_contains "$(tabs_now)" $'46m a '
 }
 
 test_delete_category_not_offered_elsewhere() {
