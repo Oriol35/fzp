@@ -980,6 +980,32 @@ test_delete_name_with_parentheses() {
   assert_no_file "$(t_dir)/a/notes (old).md"
 }
 
+click() { FZF_COLUMNS=50 FZF_CLICK_FOOTER_LINE="$1" FZF_CLICK_FOOTER_COLUMN="$2" press click-footer "${3:-}" "${4:-}"; }
+
+test_click_selects_category() {
+  make_templates commands/c.sh prompts/p.md
+  # width 17: line 1 = " all " 1-5, " commands " 8-17; line 2 = " prompts " 1-9
+  assert_contains "$(click 1 10 commands/c.sh)" "+first"
+  assert_eq commands "$(<"$HOME/tab")"
+  click 2 3 commands/c.sh >/dev/null
+  assert_eq prompts "$(<"$HOME/tab")" "wrapped line"
+  assert_eq "" "$(click 1 7 commands/c.sh)" "gap between tabs"
+  assert_eq prompts "$(<"$HOME/tab")"
+}
+
+test_click_name_with_space() {
+  make_templates "My Prompts/p.md"
+  click 2 5 >/dev/null   # " My Prompts " (12 wide) doesn't fit after " all " in 17: line 2, cols 1-12
+  assert_eq "My Prompts" "$(<"$HOME/tab")"
+}
+
+test_click_ignored_in_delete_mode() {
+  make_templates commands/c.sh prompts/p.md
+  press ctrl-x commands/c.sh >/dev/null
+  assert_eq "" "$(click 2 3 commands/c.sh)"
+  assert_eq all "$(<"$HOME/tab")"
+}
+
 test_tab_switches_category() {
   make_templates a/x.md b/y.md
   assert_contains "$(press tab a/x.md)" "+first"

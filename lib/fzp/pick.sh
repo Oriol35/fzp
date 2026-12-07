@@ -40,6 +40,19 @@ tab_layout() {
   done
 }
 
+# The category whose tab is at line $1, column $2 of the footer (a click), or fails on blank space
+tab_at() {
+  local i tab_names tab_lines tab_cols
+  tab_layout "$(footer_width)"
+  for i in "${!tab_names[@]}"; do
+    if (( tab_lines[i] == $1 && $2 >= tab_cols[i] && $2 <= tab_cols[i] + ${#tab_names[i]} + 1 )); then
+      printf '%s\n' "${tab_names[i]}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # Category tabs, with the active one highlighted, wrapped to the footer's width
 tabs() {
   local active i out="" tab_names tab_lines tab_cols
@@ -129,7 +142,7 @@ pick_main() {
   [[ -n "$entries" ]] || { echo "fzp: no templates in $(shorten_home "$templates_dir") yet. \"fzp add\" saves one." >&2; exit 1; }
 
   # These keys mean different things while a delete is being confirmed, so fzp _key decides what they do
-  for key in enter esc tab btab ctrl-e ctrl-x; do
+  for key in enter esc tab btab ctrl-e ctrl-x click-footer; do
     keys+=(--bind "$key:transform($FZP_SELF _key $key {1} {q})")
   done
   # With -k the header says what was copied (like the wrong-name message), until the cursor moves or the

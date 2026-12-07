@@ -143,6 +143,11 @@ key_main() {
     search:tab | search:btab)
       cycle "$([[ "$key" == tab ]] && echo 1 || echo -1)"
       printf '%s+first' "$(reload_actions)" ;;
+    # A click on a category tab in the footer selects it, like tab
+    search:click-footer)
+      item="$(tab_at "${FZF_CLICK_FOOTER_LINE:-0}" "${FZF_CLICK_FOOTER_COLUMN:-0}")" || return 0
+      printf '%s\n' "$item" >"$FZP_TAB"
+      printf '%s+first' "$(reload_actions)" ;;
     search:ctrl-e)
       [[ -f "$item" ]] || return 0
       if ! editor="$(editor_command)"; then
