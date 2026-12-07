@@ -20,8 +20,8 @@ fzp --version    show the version (also -V)
 In the picker:
 
 ```
-enter            copy the template (with fzp -k the picker stays open and says "copied" under the search line; esc quits)
-tab / shift-tab  switch category
+enter            copy the template (with fzp -k the picker stays open, and the row turns green for a few seconds)
+tab / shift-tab  switch category (or click one)
 ctrl-e           edit the template in your editor (`editor` in the config, else $VISUAL, else $EDITOR)
 ctrl-x           delete the template (type its name to confirm); on an empty category's tab, delete the category
 esc              quit
