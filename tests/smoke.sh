@@ -64,8 +64,8 @@ test_help_runs() {
 }
 
 test_version() {
-  assert_eq "fzp 0.2.1" "$("$root/bin/fzp" --version)"
-  assert_eq "fzp 0.2.1" "$("$root/bin/fzp" -V)"
+  assert_eq "fzp 0.3.0" "$("$root/bin/fzp" --version)"
+  assert_eq "fzp 0.3.0" "$("$root/bin/fzp" -V)"
 }
 
 test_help_shows_folders() {
@@ -630,7 +630,7 @@ test_install_fresh() {
   assert_file "$HOME/.local/bin/fzp"
   assert_file "$HOME/.local/lib/fzp/common.sh"
   assert_file "$HOME/.local/share/bash-completion/completions/fzp"
-  assert_eq "fzp 0.2.1" "$("$HOME/.local/bin/fzp" --version)"
+  assert_eq "fzp 0.3.0" "$("$HOME/.local/bin/fzp" --version)"
   assert_contains "$(<"$HOME/.config/fzp/config")" "templates_dir = ~/.local/share/fzp"
   assert_eq "$(example_count)" "$(find "$HOME/.local/share/fzp" -mindepth 2 -type f | wc -l)" "examples copied"
   assert_eq 1 "$(grep -c '^# Added by the fzp installer$' "$HOME/.bashrc")" "marker lines"
@@ -646,7 +646,7 @@ test_install_twice() {
   write_raw_config 'templates_dir = ~/mine'
   local out
   out="$(run_installer)"
-  assert_contains "$out" "Update fzp 0.2.1 to 0.2.1"
+  assert_contains "$out" "Update fzp 0.3.0 to 0.3.0"
   assert_not_contains "$out" "Where should your templates live"
   assert_eq "templates_dir = ~/mine" "$(<"$HOME/.config/fzp/config")" "config kept"
   assert_eq 1 "$(grep -c '^# Added by the fzp installer$' "$HOME/.bashrc")" "marker lines"
