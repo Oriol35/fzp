@@ -7,7 +7,7 @@
 
 # How long the "copied" and wrong-name notices stay. Each one starts a single background sleep, so nothing runs
 # while the picker is idle.
-notice_seconds=3
+notice_seconds=2
 
 # The key hints shown while searching
 picker_hints() { printf '%s' '↵ copy  ·  tab / shift-tab switch category  ·  ^E edit  ·  ^X delete  ·  esc quit'; }

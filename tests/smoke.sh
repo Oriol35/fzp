@@ -820,7 +820,7 @@ test_notice_expires() {
   make_templates a/x.md
   local out id
   out="$(FZP_KEEP=1 press enter a/x.md)"
-  assert_contains "$out" "bg-transform(sleep 3; "
+  assert_contains "$out" "bg-transform(sleep 2; "
   id="$(<"$HOME/state.notice")"
   out="$(expire "$id")"
   assert_contains "$out" "change-header(↵ copy"
