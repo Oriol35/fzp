@@ -62,7 +62,7 @@ If `~/.local/bin` isn't on your `PATH`, it offers to add it in `~/.bashrc` (keep
 
 - Linux with **bash** 4.4 or newer
 - **curl** for the installer
-- **fzf** 0.67 or newer. Many distributions ship an older one!
+- **fzf** 0.74 or newer. Many distributions ship an older one!
    - If yours is missing or
   too old, the installer offers to download fzf's official release, checks it against fzf's published
   checksums, and keeps it in `~/.local/lib/fzp/` for fzp alone: it isn't put on your `PATH`.

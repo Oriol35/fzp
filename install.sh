@@ -137,13 +137,13 @@ plan_fzf() {
       ok_line "fzf $(fzf --version | cut -d' ' -f1)"
       return
     fi
-    warn_line "Your fzf $(fzf --version | cut -d' ' -f1) is too old for fzp, which needs 0.67 or newer ($error)."
+    warn_line "Your fzf $(fzf --version | cut -d' ' -f1) is too old for fzp, which needs 0.74 or newer ($error)."
   else
-    warn_line "fzf isn't installed. fzp needs fzf 0.67 or newer."
+    warn_line "fzf isn't installed. fzp needs fzf 0.74 or newer."
   fi
   fzf_plan=none
   if ! arch="$(fzf_arch)"; then
-    warn_line "There's no fzf download for this processor ($(uname -m)). Install fzf 0.67 or newer from https://github.com/junegunn/fzf, then run fzp."
+    warn_line "There's no fzf download for this processor ($(uname -m)). Install fzf 0.74 or newer from https://github.com/junegunn/fzf, then run fzp."
     return
   fi
   ask "Download fzf $fzf_version for fzp? It goes into ~/.local/lib/fzp, not on your PATH, so it doesn't replace yours." y ||
@@ -152,7 +152,7 @@ plan_fzf() {
   if (( status == 0 )); then
     fzf_plan=download
   else
-    warn_line "fzp won't run until fzf 0.67 or newer is installed."
+    warn_line "fzp won't run until fzf 0.74 or newer is installed."
   fi
 }
 
@@ -302,7 +302,7 @@ main() {
 
   title "Done"
   if [[ "$fzf_plan" == none ]]; then
-    printf '   fzp is installed, but it needs fzf 0.67 or newer before it can run.\n\n'
+    printf '   fzp is installed, but it needs fzf 0.74 or newer before it can run.\n\n'
     return 0
   fi
   case ":$PATH:" in

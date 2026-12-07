@@ -785,7 +785,7 @@ test_list_paints_delete_and_error() {
   make_templates a/x.md
   local out
   out="$(FZF_POS=4 press ctrl-x a/x.md)"
-  assert_contains "$out" "+pos(4)"
+  assert_contains "$out" "+wait+pos(1)"   # the row of a/x in the whole list, not fzf's row among matches
   assert_contains "$(list_rows)" $'\e[1;31mx'
   press enter a/x.md wrong >/dev/null
   assert_contains "$(list_rows)" $'\e[30;41m'
@@ -793,6 +793,16 @@ test_list_paints_delete_and_error() {
   assert_not_contains "$(list_rows)" $'\e[30;41m'
   press esc a/x.md >/dev/null
   assert_not_contains "$(list_rows)" $'\e[1;31m'
+}
+
+# Ctrl-X clears the search line, so the redrawn list is the whole tab: the cursor goes to the template's row
+# there, not to its row among the matches
+test_delete_with_query_keeps_cursor_on_target() {
+  make_templates a/x.md a/y.md a/z.md b/w.md
+  assert_contains "$(FZF_POS=1 press ctrl-x a/z.md)" "+wait+pos(3)"
+  press esc a/z.md >/dev/null
+  echo b >"$HOME/tab"
+  assert_contains "$(FZF_POS=4 press ctrl-x b/w.md)" "+wait+pos(1)"
 }
 
 # The reload that paints the row moves fzf's focus onto the same row: that must not clear the notice

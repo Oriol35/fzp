@@ -247,7 +247,7 @@ leave_screen() {
   in_screen=0
 }
 
-# fzp needs fzf 0.67 or newer. Returns 0 when the fzf at $1 accepts every option and action fzp uses
+# fzp needs fzf 0.74 or newer. Returns 0 when the fzf at $1 accepts every option and action fzp uses
 # (an older one exits with status 2); otherwise prints fzf's complaint and fails.
 fzf_check() {
   local status=0 error
@@ -255,7 +255,7 @@ fzf_check() {
     --ghost=x --no-input --list-label=x --input-label=x --header-first --info=inline-right \
     --tabstop=1 --no-clear --layout=reverse-list --with-shell=x \
     --bind 'tab:transform-footer(echo),alt-enter:print-query,change:refresh-preview' \
-    --bind 'start,resize:transform-footer(echo),click-footer:bg-transform(echo)' \
+    --bind 'start,resize:transform-footer(echo),click-footer:bg-transform(echo),alt-w:reload(true)+wait+pos(1)' \
     </dev/null 2>&1 >/dev/null)" || status=$?
   (( status <= 1 )) && return 0
   printf '%s\n' "${error:-$1 exited with status $status}"

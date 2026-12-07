@@ -113,6 +113,18 @@ list() {
   done
 }
 
+# Which row of the active tab's list (counting from 1) template $1 is on, as list orders them
+row_of() {
+  local active f n=0
+  active="$(active_tab)"
+  while IFS= read -r f; do
+    [[ "$active" == all || "$f" == "$active/"* ]] || continue
+    n=$((n + 1))
+    [[ "$f" == "$1" ]] && { echo "$n"; return 0; }
+  done < <(template_files)
+  return 1
+}
+
 # Move the active tab by $1 steps (1 = next, -1 = previous)
 cycle() {
   local cats active i

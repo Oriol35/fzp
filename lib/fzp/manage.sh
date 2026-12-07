@@ -66,10 +66,13 @@ expire_main() {
 }
 
 # The actions that redraw the list so the highlighted row shows its new colours (see list), with the cursor
-# kept where it is. "nopos" leaves the cursor to fzf, for a query change.
+# kept where it is (wait lets the new list load first, or pos would move the cursor in the old one). "nopos" leaves the cursor to fzf, for a query change; a number puts it on that row.
 repaint_actions() {
+  local pos="${FZF_POS:-}"
+  [[ "${1:-}" == nopos ]] && pos=""
+  [[ "${1:-}" =~ ^[0-9]+$ ]] && pos="$1"
   fzf_action reload "$FZP_SELF _list"
-  [[ "${1:-}" != nopos && -n "${FZF_POS:-}" ]] && printf '+pos(%s)' "$FZF_POS"
+  [[ -n "$pos" ]] && printf '+wait+pos(%s)' "$pos"
   return 0
 }
 
@@ -164,7 +167,8 @@ key_main() {
       fi
       write_state delete "$item"
       ask_name_actions "$item"
-      printf '+%s' "$(repaint_actions)" ;;
+      # The search line is cleared, so the list comes back whole: the cursor goes to the template's row in it
+      printf '+%s' "$(repaint_actions "$(row_of "$item")")" ;;
 
     delete:enter)
       if [[ ! -e "$state_file" ]]; then search_actions; printf '+%s' "$(repaint_actions)"; return 0; fi
