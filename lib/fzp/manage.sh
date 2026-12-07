@@ -32,7 +32,15 @@ read_state() {
 
 write_state() {
   printf '%s\n%s\n' "$1" "${2:-}" >"$FZP_STATE"
-  rm -f "$FZP_STATE.error" "$FZP_STATE.copied"
+  rm -f "$FZP_STATE.error" "$FZP_STATE.copied" "$FZP_STATE.notice"
+}
+
+# The actions that redraw the list so the highlighted row shows its new colours (see list), with the cursor
+# kept where it is. "nopos" leaves the cursor to fzf, for a query change.
+repaint_actions() {
+  fzf_action reload "$FZP_SELF _list"
+  [[ "${1:-}" != nopos && -n "${FZF_POS:-}" ]] && printf '+pos(%s)' "$FZF_POS"
+  return 0
 }
 
 # The actions that reload the list and the category tabs after a change
@@ -85,18 +93,22 @@ key_main() {
       # -k: copy here and stay in the picker, saying so in the header
       [[ -f "$item" ]] || return 0
       if copy_template "$item" 2>/dev/null; then
-        : >"$FZP_STATE.copied"
+        printf '%s\n' "$item" >"$FZP_STATE.copied"
         fzf_action change-header $'\e[32m'"Copied ${item%/*}/$(template_name "$item")"$'\e[0m  '"$(picker_hints)"
+        printf '+%s' "$(repaint_actions)"
       elif clipboard_tool >/dev/null; then
         fzf_action change-header $'\e[31mCopy failed.\e[0m  '"$(picker_hints)"
       else
         fzf_action change-header $'\e[31mCopy failed: no clipboard tool.\e[0m  '"$(picker_hints)"
       fi ;;
-    # The "copied" message goes away when the cursor moves or the query changes
+    # The "copied" message goes away when the cursor moves or the query changes. Repainting the row puts the
+    # focus back on the copied row, which isn't a move.
     search:focus | search:change)
       [[ -f "$FZP_STATE.copied" ]] || return 0
-      rm -f "$FZP_STATE.copied"
-      fzf_action change-header "$(picker_hints)" ;;
+      [[ "$key" == focus && "$(<"$FZP_STATE.copied")" == "$item" ]] && return 0
+      rm -f "$FZP_STATE.copied" "$FZP_STATE.notice"
+      fzf_action change-header "$(picker_hints)"
+      printf '+%s' "$(repaint_actions "$([[ "$key" == change ]] && echo nopos)")" ;;
     search:esc) printf abort ;;
     search:tab | search:btab)
       cycle "$([[ "$key" == tab ]] && echo 1 || echo -1)"
@@ -116,27 +128,30 @@ key_main() {
         [[ "$item" != all ]] && is_empty_dir "$item" || return 0
       fi
       write_state delete "$item"
-      ask_name_actions "$item" ;;
+      ask_name_actions "$item"
+      printf '+%s' "$(repaint_actions)" ;;
 
     delete:enter)
-      if [[ ! -e "$state_file" ]]; then search_actions; return 0; fi
+      if [[ ! -e "$state_file" ]]; then search_actions; printf '+%s' "$(repaint_actions)"; return 0; fi
       delete_target "$state_file"
       if [[ "$query" != "$delete_name" ]]; then
         ask_name_actions "$state_file" "That isn't the name."
         : >"$FZP_STATE.error"
+        printf '+%s' "$(repaint_actions)"
         return 0
       fi
       if [[ -d "$state_file" ]]; then rmdir -- "$state_file" 2>/dev/null || true; else rm -- "$state_file"; fi
       search_actions
       printf '+%s' "$(reload_actions)" ;;
 
-    delete:esc) search_actions ;;
+    delete:esc) search_actions; printf '+%s' "$(repaint_actions)" ;;
     # Typing again after a wrong name: the error goes away
     delete:change)
       [[ -n "$query" && -f "$FZP_STATE.error" ]] || return 0
-      rm -f "$FZP_STATE.error"
+      rm -f "$FZP_STATE.error" "$FZP_STATE.notice"
       delete_target "$state_file"
-      fzf_action change-header "Type $delete_name to delete." ;;
+      fzf_action change-header "Type $delete_name to delete."
+      printf '+%s' "$(repaint_actions)" ;;
     # Other keys do nothing while confirming
     *) ;;
   esac

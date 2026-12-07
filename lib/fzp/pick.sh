@@ -31,9 +31,19 @@ tabs() {
 # One row per template in the active tab: <path> TAB <category> TAB <name> TAB <description>.
 # Category and name stay frozen while the description scrolls to the match. Names are padded
 # with U+2800 (braille blank) because fzf trims trailing spaces in frozen fields.
+# One row can be painted, going by the picker's state (see manage.sh): the template being deleted has its name
+# in red, and a red background after a wrong name; the one just copied with -k has a green background.
 list() {
-  local active f files=() names=() name width=0 cat_width=0 pad category i
+  local active f files=() names=() name width=0 cat_width=0 pad category i state_mode state_file
+  local paint_file="" paint=""
   active="$(active_tab)"
+  read_state
+  if [[ "$state_mode" == delete ]]; then
+    paint_file="$state_file" paint=name
+    [[ -f "$FZP_STATE.error" ]] && paint=$'\e[30;41m'
+  elif [[ -f "${FZP_STATE:-}.copied" ]]; then
+    paint_file="$(<"$FZP_STATE.copied")" paint=$'\e[30;42m'
+  fi
   while IFS= read -r f; do
     [[ "$active" == all || "$f" == "$active/"* ]] || continue
     files+=("$f")
@@ -50,7 +60,13 @@ list() {
     category=""
     [[ "$active" == all ]] && printf -v category '\e[36m%-*s\e[0m' $(( cat_width + 2 )) "${f%%/*}"
     description_of "$f"
-    printf '%s\t%s\t%s%s\t\e[2m%s\e[0m\n' "$f" "$category" "$name" "$pad" "$REPLY"
+    if [[ "$f" != "$paint_file" ]]; then
+      printf '%s\t%s\t%s%s\t\e[2m%s\e[0m\n' "$f" "$category" "$name" "$pad" "$REPLY"
+    elif [[ "$paint" == name ]]; then
+      printf '%s\t%s\t\e[1;31m%s\e[0m%s\t\e[2m%s\e[0m\n' "$f" "$category" "$name" "$pad" "$REPLY"
+    else
+      printf '%s\t%s\t%s%s%s\e[0m\t%s%s\e[0m\n' "$f" "$category" "$paint" "$name" "$pad" "$paint" "$REPLY"
+    fi
   done
 }
 

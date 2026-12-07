@@ -716,7 +716,7 @@ test_key_search_mode() {
 }
 
 test_keep_open_copies_and_stays() {
-  make_templates a/x.md
+  make_templates a/x.md a/y.md
   local out
   out="$(FZP_KEEP=1 press enter a/x.md)"
   assert_contains "$out" "change-header("$'\e[32m'"Copied a/x"$'\e[0m'"  "
@@ -724,12 +724,48 @@ test_keep_open_copies_and_stays() {
   assert_eq body "$(<"$HOME/clipboard")" clipboard
   assert_eq "" "$(FZP_KEEP=1 press enter "")" "nothing highlighted"
   # The hints come back when the cursor moves or the query changes
-  assert_contains "$(FZP_KEEP=1 press focus a/x.md)" "change-header(↵ copy"
+  assert_contains "$(FZP_KEEP=1 press focus a/y.md)" "change-header(↵ copy"
   assert_eq "" "$(FZP_KEEP=1 press focus a/x.md)" "only once"
   stub fzf 'printf "%s\n" "$@" >"$HOME/fzf-args"; exit 130'
   "$root/bin/fzp" -k </dev/null
   # Before the label action, which would otherwise swallow it
   assert_contains "$(<"$HOME/fzf-args")" "focus:transform([[ ! -e \"\$FZP_STATE.copied\" ]] || $root/bin/fzp _key focus {1} {q})+transform-preview-label:"
+}
+
+# _list as fzf would call it, with the picker's state files in ~/state*
+list_rows() { FZP_STATE="$HOME/state" FZP_TAB="$HOME/tab" "$root/bin/fzp" _list </dev/null; }
+
+test_list_paints_copied_row() {
+  make_templates a/x.md a/y.md
+  local out
+  FZP_KEEP=1 press enter a/x.md >/dev/null
+  assert_eq a/x.md "$(<"$HOME/state.copied")" "copied path"
+  out="$(list_rows)"
+  assert_contains "$(grep '^a/x.md' <<<"$out")" $'\e[30;42m'
+  assert_not_contains "$(grep '^a/y.md' <<<"$out")" $'\e[30;42m'
+  assert_contains "$(FZP_KEEP=1 press enter a/x.md)" "reload("
+}
+
+test_list_paints_delete_and_error() {
+  make_templates a/x.md
+  local out
+  out="$(FZF_POS=4 press ctrl-x a/x.md)"
+  assert_contains "$out" "+pos(4)"
+  assert_contains "$(list_rows)" $'\e[1;31mx'
+  press enter a/x.md wrong >/dev/null
+  assert_contains "$(list_rows)" $'\e[30;41m'
+  press change a/x.md w >/dev/null
+  assert_not_contains "$(list_rows)" $'\e[30;41m'
+  press esc a/x.md >/dev/null
+  assert_not_contains "$(list_rows)" $'\e[1;31m'
+}
+
+# The reload that paints the row moves fzf's focus onto the same row: that must not clear the notice
+test_copied_survives_repaint_focus() {
+  make_templates a/x.md a/y.md
+  FZP_KEEP=1 press enter a/x.md >/dev/null
+  assert_eq "" "$(FZP_KEEP=1 press focus a/x.md)" "same row"
+  assert_contains "$(FZP_KEEP=1 press focus a/y.md)" "change-header(↵ copy"
 }
 
 # A clipboard tool that's there but fails isn't reported as a missing one
@@ -777,7 +813,7 @@ test_delete_error_clears_when_typing() {
   assert_file "$HOME/state.error"
   # fzf empties the search line after a wrong name, which counts as a change: the error stays
   assert_eq "" "$(press change a/x.md '')" "change to an empty line"
-  assert_eq "change-header(Type x to delete.)" "$(press change a/x.md w)" "first key typed"
+  assert_contains "$(press change a/x.md w)" "change-header(Type x to delete.)+reload("
   assert_no_file "$HOME/state.error"
   assert_eq "" "$(press change a/x.md wr)" "next key typed"
 }
