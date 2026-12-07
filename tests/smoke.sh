@@ -768,6 +768,49 @@ test_copied_survives_repaint_focus() {
   assert_contains "$(FZP_KEEP=1 press focus a/y.md)" "change-header(↵ copy"
 }
 
+expire() { FZP_STATE="$HOME/state" "$root/bin/fzp" _expire "$1" </dev/null; }
+
+test_notice_expires() {
+  make_templates a/x.md
+  local out id
+  out="$(FZP_KEEP=1 press enter a/x.md)"
+  assert_contains "$out" "bg-transform(sleep 3; "
+  id="$(<"$HOME/state.notice")"
+  out="$(expire "$id")"
+  assert_contains "$out" "change-header(↵ copy"
+  assert_contains "$out" "reload("
+  assert_no_file "$HOME/state.copied"
+  # The wrong-name error expires back to the delete prompt
+  press ctrl-x a/x.md >/dev/null
+  press enter a/x.md wrong >/dev/null
+  id="$(<"$HOME/state.notice")"
+  assert_contains "$(expire "$id")" "change-header(Type x to delete.)"
+  assert_no_file "$HOME/state.error"
+}
+
+test_notice_stale_timer_does_nothing() {
+  make_templates a/x.md a/y.md
+  local first
+  FZP_KEEP=1 press enter a/x.md >/dev/null
+  first="$(<"$HOME/state.notice")"
+  FZP_KEEP=1 press enter a/y.md >/dev/null
+  assert_eq "" "$(expire "$first")"
+  assert_eq a/y.md "$(<"$HOME/state.copied")"
+}
+
+test_notice_cleared_by_mode_change() {
+  make_templates a/x.md
+  local id
+  FZP_KEEP=1 press enter a/x.md >/dev/null
+  id="$(<"$HOME/state.notice")"
+  press ctrl-x a/x.md >/dev/null
+  assert_eq "" "$(expire "$id")" "copy timer in delete mode"
+  press enter a/x.md wrong >/dev/null
+  id="$(<"$HOME/state.notice")"
+  press esc a/x.md >/dev/null
+  assert_eq "" "$(expire "$id")" "error timer after esc"
+}
+
 # A clipboard tool that's there but fails isn't reported as a missing one
 test_keep_open_copy_failure() {
   make_templates a/x.md

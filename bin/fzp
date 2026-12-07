@@ -81,5 +81,6 @@ case "${1:-}" in
   _tabs) enter_templates_dir; tabs ;;
   _key) enter_templates_dir; key_main "$2" "${3:-}" "${4:-}" ;;
   _edit) enter_templates_dir; edit_main "${2:-}" ;;
+  _expire) enter_templates_dir; expire_main "${2:-}" ;;
   *) usage >&2; exit 1 ;;
 esac

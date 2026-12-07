@@ -5,6 +5,10 @@
 # the file $FZP_STATE: its first line is "search" or "delete", its second line the template or folder. The
 # file $FZP_STATE.error exists while a wrong name is shown, until the user types again.
 
+# How long the "copied" and wrong-name notices stay. Each one starts a single background sleep, so nothing runs
+# while the picker is idle.
+notice_seconds=3
+
 # The key hints shown while searching
 picker_hints() { printf '%s' '↵ copy  ·  tab / shift-tab switch category  ·  ^E edit  ·  ^X delete  ·  esc quit'; }
 
@@ -33,6 +37,32 @@ read_state() {
 write_state() {
   printf '%s\n%s\n' "$1" "${2:-}" >"$FZP_STATE"
   rm -f "$FZP_STATE.error" "$FZP_STATE.copied" "$FZP_STATE.notice"
+}
+
+# Starts the timer of a notice just shown: a background sleep, then fzp _expire with this notice's id. The id
+# is kept in $FZP_STATE.notice; anything that clears the notice earlier removes it, so a timer that's no longer
+# current does nothing.
+notice_actions() {
+  local id="${EPOCHREALTIME/[.,]/}"
+  [[ -n "$id" ]] || id="$SECONDS$RANDOM$RANDOM"
+  printf '%s\n' "$id" >"$FZP_STATE.notice"
+  fzf_action bg-transform "sleep $notice_seconds; $FZP_SELF _expire $id"
+}
+
+# Called by a notice's timer with its id ($1): when it's still the current notice, puts back the line that was
+# there before it and the row's colours.
+expire_main() {
+  local state_mode state_file delete_name delete_label
+  [[ -f "$FZP_STATE.notice" && "$(<"$FZP_STATE.notice")" == "$1" ]] || return 0
+  rm -f "$FZP_STATE.notice" "$FZP_STATE.copied" "$FZP_STATE.error"
+  read_state
+  if [[ "$state_mode" == delete ]]; then
+    delete_target "$state_file"
+    fzf_action change-header "Type $delete_name to delete."
+  else
+    fzf_action change-header "$(picker_hints)"
+  fi
+  printf '+%s' "$(repaint_actions)"
 }
 
 # The actions that redraw the list so the highlighted row shows its new colours (see list), with the cursor
@@ -95,7 +125,7 @@ key_main() {
       if copy_template "$item" 2>/dev/null; then
         printf '%s\n' "$item" >"$FZP_STATE.copied"
         fzf_action change-header $'\e[32m'"Copied ${item%/*}/$(template_name "$item")"$'\e[0m  '"$(picker_hints)"
-        printf '+%s' "$(repaint_actions)"
+        printf '+%s+%s' "$(repaint_actions)" "$(notice_actions)"
       elif clipboard_tool >/dev/null; then
         fzf_action change-header $'\e[31mCopy failed.\e[0m  '"$(picker_hints)"
       else
@@ -137,7 +167,7 @@ key_main() {
       if [[ "$query" != "$delete_name" ]]; then
         ask_name_actions "$state_file" "That isn't the name."
         : >"$FZP_STATE.error"
-        printf '+%s' "$(repaint_actions)"
+        printf '+%s+%s' "$(repaint_actions)" "$(notice_actions)"
         return 0
       fi
       if [[ -d "$state_file" ]]; then rmdir -- "$state_file" 2>/dev/null || true; else rm -- "$state_file"; fi
