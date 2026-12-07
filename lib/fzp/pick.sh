@@ -13,19 +13,49 @@ active_tab() {
   printf '%s\n' "$active"
 }
 
-# Category tabs, with the active one highlighted
+# Columns the category footer has: what the preview leaves, minus the borders and padding around it (measured
+# with fzf's --style=full). fzf tells its callbacks its width in FZF_COLUMNS.
+footer_width() {
+  local cols="${FZF_COLUMNS:-$(tput cols 2>/dev/null || echo 80)}" width
+  width=$(( cols - cols * preview_percent / 100 - 6 ))
+  (( width < 1 )) && width=1
+  echo "$width"
+}
+
+# Where each category tab goes in a footer $1 columns wide. A tab is " name ", with two spaces before the next
+# one; a tab that would go past the edge starts a new line (unless it's the first on its line). Sets tab_names,
+# tab_lines and tab_cols (the tab's first column), counting from 1. tabs draws this layout and tab_at reads
+# clicks with it.
+tab_layout() {
+  local c line=1 col=1 end
+  mapfile -t tab_names < <(echo all; categories)
+  tab_lines=() tab_cols=()
+  for c in "${tab_names[@]}"; do
+    end=$(( col + ${#c} + 1 ))
+    if (( col > 1 && end > $1 )); then
+      line=$(( line + 1 )) col=1 end=$(( ${#c} + 2 ))
+    fi
+    tab_lines+=("$line") tab_cols+=("$col")
+    col=$(( end + 3 ))
+  done
+}
+
+# Category tabs, with the active one highlighted, wrapped to the footer's width
 tabs() {
-  local active c line="" cats
+  local active i out="" tab_names tab_lines tab_cols
   active="$(active_tab)"
-  mapfile -t cats < <(echo all; categories)
-  for c in "${cats[@]}"; do
-    if [[ "$c" == "$active" ]]; then
-      line+=$'\e[1;30;46m '"$c"$' \e[0m  '
+  tab_layout "$(footer_width)"
+  for i in "${!tab_names[@]}"; do
+    if (( i > 0 )); then
+      if (( tab_lines[i] > tab_lines[i - 1] )); then out+=$'\n'; else out+='  '; fi
+    fi
+    if [[ "${tab_names[i]}" == "$active" ]]; then
+      out+=$'\e[1;30;46m '"${tab_names[i]}"$' \e[0m'
     else
-      line+=$'\e[2m '"$c"$' \e[0m  '
+      out+=$'\e[2m '"${tab_names[i]}"$' \e[0m'
     fi
   done
-  printf '%s\n' "$line"
+  printf '%s\n' "$out"
 }
 
 # One row per template in the active tab: <path> TAB <category> TAB <name> TAB <description>.
@@ -114,6 +144,7 @@ pick_main() {
     --footer="$(tabs)" --header="$(picker_hints)" \
     --preview="$FZP_SELF _preview {1} {q}" \
     --bind "focus:$keep_reset$label" --bind "result:$label" \
+    --bind "start,resize:$(fzf_action transform-footer "$FZP_SELF _tabs")" \
     --bind "change:refresh-preview+${keep_reset}transform([[ ! -e \"\$FZP_STATE.error\" ]] || $FZP_SELF _key change {1} {q})" \
     "${keys[@]}" \
     <<<"$entries")" || status=$?

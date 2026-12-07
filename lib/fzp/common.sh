@@ -255,17 +255,21 @@ fzf_check() {
     --ghost=x --no-input --list-label=x --input-label=x --header-first --info=inline-right \
     --tabstop=1 --no-clear --layout=reverse-list --with-shell=x \
     --bind 'tab:transform-footer(echo),alt-enter:print-query,change:refresh-preview' \
+    --bind 'start,resize:transform-footer(echo),click-footer:bg-transform(echo)' \
     </dev/null 2>&1 >/dev/null)" || status=$?
   (( status <= 1 )) && return 0
   printf '%s\n' "${error:-$1 exited with status $status}"
   return 1
 }
 
+# How much of the width the preview takes (the category footer gets what's left, see footer_width)
+preview_percent=55
+
 # The fzf look every command shares; callers add their own labels, keys and preview. fzf runs the
 # callbacks with bash, whatever the user's shell is.
 fzf_ui() {
   "$fzp_fzf" --with-shell 'bash -c' --ansi --style=full --layout=reverse-list --header-first \
-    --pointer='▌' --gutter=' ' --prompt='› ' --preview-window='right,55%,noinfo' \
+    --pointer='▌' --gutter=' ' --prompt='› ' --preview-window="right,$preview_percent%,noinfo" \
     --color='label:bold:cyan,pointer:cyan,hl:magenta:underline,hl+:bold:magenta:underline,ghost:dim' \
     "$@"
 }

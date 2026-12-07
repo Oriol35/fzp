@@ -366,6 +366,41 @@ test_tabs_with_spaces() {
   assert_not_contains "$out" ' My '$'\e[0m'
 }
 
+test_footer_width() {
+  load_fzp
+  assert_eq 17 "$(FZF_COLUMNS=50 footer_width)"
+  assert_eq 30 "$(FZF_COLUMNS=80 footer_width)"
+  assert_eq 56 "$(FZF_COLUMNS=137 footer_width)"
+  assert_eq 1 "$(FZF_COLUMNS=5 footer_width)"
+}
+
+test_tabs_wrap() {
+  load_fzp
+  mkdir -p "$HOME/t/prompts" "$HOME/t/commands" && cd "$HOME/t"
+  FZP_TAB="$HOME/tab"; echo all >"$FZP_TAB"
+  # width 17: " all " cols 1-5, " commands " 8-17 (fits exactly), " prompts " -> line 2
+  assert_eq 2 "$(FZF_COLUMNS=50 tabs | wc -l)"
+  assert_eq 1 "$(FZF_COLUMNS=200 tabs | wc -l)"
+}
+
+test_tabs_wrap_tiny() {
+  load_fzp
+  mkdir -p "$HOME/t/prompts" "$HOME/t/commands" && cd "$HOME/t"
+  FZP_TAB="$HOME/tab"; echo all >"$FZP_TAB"
+  assert_eq 3 "$(FZF_COLUMNS=5 tabs | wc -l)"
+}
+
+test_tabs_wrap_by_chars() {
+  load_fzp
+  export LC_ALL=C.UTF-8
+  mkdir -p "$HOME/t/a b" "$HOME/t/zé" && cd "$HOME/t"
+  FZP_TAB="$HOME/tab"; echo all >"$FZP_TAB"
+  # " all " 1-5, " a b " 8-12, " zé " 15-18: fits in 18 only when é counts as one character
+  tab_layout 18
+  assert_eq "1 1 1" "${tab_lines[*]}"
+  assert_eq "1 8 15" "${tab_cols[*]}"
+}
+
 test_cycle_with_spaces() {
   load_fzp
   mkdir -p "$HOME/t/a b" "$HOME/t/c" && cd "$HOME/t"
